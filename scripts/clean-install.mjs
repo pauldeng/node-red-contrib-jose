@@ -31,13 +31,13 @@ const { startNodeRed } = require("./node-red.js");
     const [d] = await Promise.all([nr.waitForDebug((m) => m.id === "jose_ex1_claims"), nr.inject("jose_ex1_inject")]);
     if (d.msg.sub !== "alice") throw new Error("example 01 did not round-trip: " + JSON.stringify(d.msg));
     console.log("CLEAN INSTALL OK: " + ${JSON.stringify(`${pkg.name}@${pkg.version}`)} + " loaded " + types.join(", ") + " and example 01 round-tripped");
+  } catch (err) {
+    console.error("CLEAN INSTALL FAILED:", err.message);
+    process.exitCode = 1;
   } finally {
     await nr.stop();
   }
-})().catch((err) => {
-  console.error("CLEAN INSTALL FAILED:", err.message);
-  process.exit(1);
-});
+})();
 `;
 
 try {

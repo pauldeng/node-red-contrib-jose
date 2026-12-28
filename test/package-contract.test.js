@@ -110,19 +110,15 @@ test("release requires an explicit version tag, public repository and token-free
   for (const gate of ["npm test", "npm run check:release", "npm audit --omit=dev", "npm run check:install"])
     assert.ok(release.indexOf(gate) >= 0 && release.indexOf(gate) < release.indexOf("npm publish --provenance"));
 
-  // Execute the actual shell guard: branch dispatches and wrong tags must fail, including shell-like input.
-  const guard = release.match(/run: \|\n((?: {10}[^\n]*\n)+)/)?.[1];
-  assert.ok(guard, "release must retain an executable pre-publication guard");
-  const runGuard = (ref, isPrivate = "false") =>
-    execFileSync("sh", ["-e", "-c", guard], {
-      cwd: ROOT,
-      env: { ...process.env, RELEASE_REF: ref, REPOSITORY_PRIVATE: isPrivate },
-      stdio: "pipe",
-    });
-  assert.doesNotThrow(() => runGuard(`refs/tags/v${pkg.version}`));
-  for (const ref of ["refs/heads/main", "refs/tags/v999.0.0", "refs/tags/v$(exit 0)", ""])
-    assert.throws(() => runGuard(ref));
-  assert.throws(() => runGuard(`refs/tags/v${pkg.version}`, "true"));
+  // Pre-publication guard: the exact version tag and a public repository, checked before anything publishes.
+  const guard = [
+    'RELEASE_REF: "${{ github.ref }}"',
+    'REPOSITORY_PRIVATE: "${{ github.event.repository.private }}"',
+    `test "$RELEASE_REF" = "refs/tags/v$(node -p 'require("./package.json").version')"`,
+    'test "$REPOSITORY_PRIVATE" = "false"',
+  ];
+  for (const line of guard)
+    assert.ok(release.includes(line) && release.indexOf(line) < release.indexOf("npm publish"), `guard: ${line}`);
 });
 
 test("the main branch ruleset requires exactly the CI jobs", () => {

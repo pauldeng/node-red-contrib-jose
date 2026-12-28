@@ -8,10 +8,15 @@ All notable changes to this project are documented here. Format: Keep a Changelo
 
 - A remote JSON Web Key Set response whose body stalls now fails with `ERR_JWKS_TIMEOUT` instead of `JWKS_FETCH`, because jose 6.3.1 reports the timeout. The error still goes to the Catch node.
 
+### Added
+
+- Direct encryption (`dir`) accepts a 64-byte secret and then uses `A256CBC-HS512`. A 32-byte secret still uses `A256GCM`.
+
 ### Changed
 
 - jose 6.2.12 is updated to 6.3.1.
 - Development tools are updated. The `express` override is removed, because Node-RED 5.0.12 pins the fixed version.
+- `npm run profile` replaces `npm run bench`.
 
 ## [0.1.0] - 2026-09-20
 

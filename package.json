@@ -47,13 +47,13 @@
     "test": "npm run check && node --test --test-concurrency=1 \"test/**/*.test.js\"",
     "test:runtime": "node --test --test-concurrency=1 \"test/runtime/*.test.js\"",
     "test:e2e": "playwright test",
-    "check": "node scripts/check-package.mjs && node scripts/check-editor-contract.mjs && node scripts/check-async-style.mjs nodes lib test",
+    "check": "node scripts/check-package.mjs && node scripts/check-editor-contract.mjs && node scripts/check-async-style.mjs nodes lib test scripts",
     "lint": "eslint .",
     "format": "prettier --write --ignore-path .gitignore --ignore-path .prettierignore --ignore-path .git/info/exclude .",
     "format:check": "prettier --check --ignore-path .gitignore --ignore-path .prettierignore --ignore-path .git/info/exclude .",
     "check:release": "node scripts/check-package.mjs --release",
     "test:unit": "node --test \"test/unit/*.test.js\"",
-    "bench": "node --test --test-concurrency=1 \"bench/*.test.js\"",
+    "profile": "node scripts/profile.mjs",
     "check:install": "node scripts/clean-install.mjs"
   },
   "dependencies": {

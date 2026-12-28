@@ -9,27 +9,7 @@ module.exports = function (RED) {
       kind: "consume",
       purpose: "decrypt",
       family: "encryption",
-      setup: () =>
-        consumerSetup(
-          {
-            tokenFrom: config.tokenFrom,
-            tokenFromType: config.tokenFromType,
-            stripBearer: config.stripBearer,
-            typ: config.typ,
-            requiredClaims: config.requiredClaims,
-            audience: config.audience,
-            issuer: config.issuer,
-            subject: config.subject,
-            clockTolerance: config.clockTolerance,
-            maxTokenAge: config.maxTokenAge,
-            claimsTo: config.claimsTo,
-            claimsToType: config.claimsToType,
-            headerTo: config.headerTo,
-            headerToType: config.headerToType,
-            failureMode: config.failureMode,
-          },
-          { stripBearer: false },
-        ),
+      setup: () => consumerSetup(config, { stripBearer: false }),
       run: (ctx) =>
         consume(ctx, (token, key, state, options) =>
           jose.jwtDecrypt(token, key, {

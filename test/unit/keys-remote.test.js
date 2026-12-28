@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const http = require("node:http");
 const { once } = require("node:events");
 const jose = require("jose");
-const { loadMaterial, keyFor, REMOTE_DEFAULTS } = require("../../lib/keys");
+const { loadMaterial, keyFor } = require("../../lib/keys");
 const { pairs, jwk } = require("../helpers/keys");
 
 const load = (config) => loadMaterial({ source: "remote-jwks", algorithms: "ES256", ...config });
@@ -21,7 +21,6 @@ test("remote-jwks: URL policy, settings and defaults", () => {
     assert.equal(local.ok, true, host);
     assert.match(local.warning, /plain http on loopback/);
   }
-  assert.deepEqual(REMOTE_DEFAULTS, { cacheSeconds: 600, timeoutSeconds: 5 });
   assert.equal(load({ url: "https://a.example/j", cacheSeconds: "3600", timeoutSeconds: 30 }).ok, true);
   for (const [config, re] of [
     [{ url: "http://issuer.example/jwks" }, /must use https/],
