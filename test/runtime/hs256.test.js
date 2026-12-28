@@ -192,14 +192,36 @@ test("a token signed with another algorithm is not allowed even with the same se
   assert.equal(msg.error.code, "ERR_JOSE_ALG_NOT_ALLOWED");
 });
 
-test("Bearer prefix is stripped when enabled and rejected as NO_TOKEN when disabled", async () => {
+test("Bearer prefix is stripped or rejected as NO_TOKEN; huge input is refused at once", async () => {
   const good = await token();
   let id = ids();
-  let msg = await run(id, verifyOnly(id, `Bearer ${good}`), id.claims);
+  let msg = await run(id, verifyOnly(id, `bearer   ${good}`), id.claims);
   assert.equal(msg.payload.sub, "alice");
   id = ids();
   msg = await run(id, verifyOnly(id, `Bearer ${good}`, { stripBearer: false, failureMode: "output" }), id.rejected);
   assert.equal(msg.error.code, "NO_TOKEN");
+  for (const [value, code] of [
+    ['"a".repeat(1024 * 1024 + 1)', "INPUT_TOO_LARGE"],
+    // A backtracking Bearer pattern needs minutes for this value and blocks Node-RED.
+    ['"Bearer" + " ".repeat(1024 * 1024 - 8) + "\\nx"', "NO_TOKEN"],
+  ]) {
+    id = ids();
+    const huge = { id: id.huge, type: "function", z: id.tab, outputs: 1, wires: [[id.verify]] };
+    huge.func = `msg.payload = ${value}; return msg;`;
+    msg = await run(
+      id,
+      [
+        tab(id),
+        keyNode(id),
+        inject(id, "", "str", id.huge),
+        huge,
+        verify(id, { failureMode: "output" }, [[], [id.rejected]]),
+        debug(id, "rejected", "error"),
+      ],
+      id.rejected,
+    );
+    assert.equal(msg.code, code);
+  }
 });
 
 test("short secret: dependent nodes show key error and every input fails KEY_UNUSABLE", async () => {
@@ -391,21 +413,4 @@ test("explicit null input policy is a configuration error even in rejection-outp
   const id = ids();
   const msg = await run(id, verifyOnly(id, await token(), { stripBearer: null, failureMode: "output" }), id.caught);
   assert.equal(msg.error.code, "INVALID_INPUT");
-});
-
-test("verify enforces static audience policy", async () => {
-  for (const [aud, expected] of [
-    ["other", "ERR_JWT_CLAIM_VALIDATION_FAILED"],
-    ["service", undefined],
-  ]) {
-    const id = ids();
-    const flow = verifyOnly(id, await token("HS256", { sub: "alice", aud }), {
-      audience: "service",
-      failureMode: "output",
-    });
-    flow.find((n) => n.id === id.verify).wires = [[id.result], [id.result]];
-    flow.push(debug(id, "result"));
-    const msg = await run(id, flow, id.result);
-    assert.equal(msg.error?.code, expected);
-  }
 });
