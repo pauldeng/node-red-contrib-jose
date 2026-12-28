@@ -150,6 +150,42 @@ test("round trip: claims -> jose-encrypt -> jose-decrypt -> claims", async () =>
   assert.equal(claims.exp, claims.iat + 3600);
 });
 
+test("a 64-byte secret round-trips with A256CBC-HS512; each secret length refuses the other's tokens", async () => {
+  const secret = crypto.randomBytes(64);
+  let id = ids();
+  const flow = [
+    tab(id),
+    keyNode(id, {}, secret),
+    inject(id, CLAIMS, "json", id.encrypt),
+    encrypt(id, {}, [[id.token, id.decrypt]]),
+    decrypt(id, {}, [[id.claims], []]),
+    debug(id, "token", "payload"),
+    debug(id, "claims", "payload"),
+  ];
+  await nr.deploy(flow);
+  const [token, claims] = await Promise.all([
+    nr.waitForDebug((m) => m.id === id.token),
+    nr.waitForDebug((m) => m.id === id.claims),
+    nr.inject(id.inject),
+  ]);
+  assert.deepEqual(jose.decodeProtectedHeader(token.msg), { alg: "dir", enc: "A256CBC-HS512", typ: "JWT" });
+  assert.equal(claims.msg.sub, MARKER);
+
+  const cbc = await new jose.EncryptJWT(CLAIMS)
+    .setProtectedHeader({ alg: "dir", enc: "A256CBC-HS512", typ: "JWT" })
+    .setExpirationTime("1h")
+    .encrypt(secret);
+  for (const [foreign, ownSecret] of [
+    [cbc, SECRET],
+    [await jwe(), secret],
+  ]) {
+    id = ids();
+    const msg = await run(id, decryptOnly(id, foreign, {}, {}, ownSecret), id.caught);
+    assert.equal(msg.error.code, "ERR_JOSE_ALG_NOT_ALLOWED");
+    noMarker(msg, "Catch message");
+  }
+});
+
 test("wrong key, truncated tag and a four-part token are rejections without decrypted data", async () => {
   const good = await jwe();
   const parts = good.split(".");
@@ -264,7 +300,7 @@ test("family mismatch and wrong secret sizes are KEY_UNUSABLE", async () => {
   id = ids();
   let msg = await run(id, decryptOnly(id, await jwe(), {}, {}, crypto.randomBytes(16)), id.caught);
   assert.equal(msg.error.code, "KEY_UNUSABLE");
-  assert.match(msg.error.message, /exactly 32 bytes/);
+  assert.match(msg.error.message, /exactly 32 or 64 bytes/);
 
   id = ids();
   msg = await run(id, decryptOnly(id, await jwe(), {}, { alg: "RSA-OAEP-256" }), id.caught);

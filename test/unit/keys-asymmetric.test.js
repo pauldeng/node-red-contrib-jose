@@ -153,7 +153,7 @@ test("jwk: declared alg, use and key_ops are honoured", async () => {
   assert.deepEqual(keyFor(both, "verify").key_ops, ["verify"]);
 });
 
-test("jwk: oct keys follow the secret rules and the dir alg convention", () => {
+test("jwk: oct keys follow the secret rules and the dir alg convention", async () => {
   const k = (bytes, extra = {}) =>
     JSON.stringify({ kty: "oct", k: crypto.randomBytes(bytes).toString("base64url"), ...extra });
   const hs = loadMaterial({ source: "jwk" }, { jwk: k(32) });
@@ -166,11 +166,28 @@ test("jwk: oct keys follow the secret rules and the dir alg convention", () => {
   );
   const dir = loadMaterial({ source: "jwk", family: "encryption" }, { jwk: k(32, { alg: "A256GCM" }) });
   assert.equal(dir.alg, "dir", "a JWK alg of A256GCM means dir/A256GCM");
-  assert.match(loadMaterial({ source: "jwk", family: "encryption" }, { jwk: k(16) }).error.message, /exactly 32 bytes/);
+  assert.match(
+    loadMaterial({ source: "jwk", family: "encryption" }, { jwk: k(16) }).error.message,
+    /exactly 32 or 64 bytes/,
+  );
   assert.match(
     loadMaterial({ source: "jwk", family: "encryption" }, { jwk: k(32, { alg: "dir" }) }).error.message,
     /alg must be A256GCM/,
   );
+  const cbcJwk = k(64, { alg: "A256CBC-HS512" });
+  const cbc = loadMaterial({ source: "jwk", family: "encryption" }, { jwk: cbcJwk });
+  assert.deepEqual([cbc.alg, cbc.enc], ["dir", "A256CBC-HS512"]);
+  const token = await new jose.EncryptJWT({ a: 1 })
+    .setProtectedHeader({ alg: "dir", enc: cbc.enc })
+    .encrypt(keyFor(cbc, "encrypt"));
+  assert.equal((await jose.jwtDecrypt(token, keyFor(cbc, "decrypt"))).payload.a, 1, "jose accepts the JWK metadata");
+  for (const [length, alg, expected] of [
+    [32, "A256CBC-HS512", /alg must be A256GCM/],
+    [64, "A256GCM", /alg must be A256CBC-HS512/],
+  ]) {
+    const state = loadMaterial({ source: "jwk", family: "encryption" }, { jwk: k(length, { alg }) });
+    assert.match(state.error.message, expected);
+  }
 });
 
 test("jwk: malformed input is refused with a category, never echoed", async () => {

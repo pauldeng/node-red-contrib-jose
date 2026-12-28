@@ -61,17 +61,22 @@ test("loadMaterial: secret source resolves HMAC algorithms with RFC 7518 minimum
   assert.match(unknownAlg.error.message, /not supported for signing/);
 });
 
-test("loadMaterial: encryption family with a secret means dir/A256GCM with exactly 32 bytes", () => {
+test("loadMaterial: encryption family with a secret means dir; 32 bytes A256GCM, 64 bytes A256CBC-HS512", () => {
   const ok = loadMaterial(
     { family: "encryption", source: "secret", secretEncoding: "hex" },
     { secret: bytes(32).toString("hex") },
   );
   assert.deepEqual([ok.ok, ok.alg, ok.enc], [true, "dir", "A256GCM"]);
+  const long = loadMaterial(
+    { family: "encryption", source: "secret", secretEncoding: "hex" },
+    { secret: bytes(64).toString("hex") },
+  );
+  assert.deepEqual([long.ok, long.alg, long.enc], [true, "dir", "A256CBC-HS512"]);
   const wrongLen = loadMaterial(
     { family: "encryption", source: "secret", secretEncoding: "hex" },
     { secret: bytes(16).toString("hex") },
   );
-  assert.match(wrongLen.error.message, /exactly 32 bytes/);
+  assert.match(wrongLen.error.message, /exactly 32 or 64 bytes/);
   const wrongAlg = loadMaterial(
     { family: "encryption", source: "secret", alg: "RSA-OAEP-256", secretEncoding: "hex" },
     { secret: bytes(32).toString("hex") },
