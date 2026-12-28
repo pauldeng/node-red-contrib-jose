@@ -45,6 +45,7 @@ function testFlow(suffix) {
 // Load the editor without animations, which only cost test time. `deploy` needs a page loaded this way.
 async function openEditor(page, nr) {
   await E.gotoEditor(page, nr);
+  await page.addStyleTag({ content: "*, *::before, *::after { transition: none !important; }" });
   await page.evaluate(() => {
     window.jQuery.fx.off = true;
     window.driveDeployed = [];
@@ -177,4 +178,15 @@ async function nextDebug(page, id, action) {
   return text;
 }
 
-module.exports = { startEditorRuntime, testFlow, openEditor, importFlow, setKey, setNode, deploy, inject, nextDebug };
+module.exports = {
+  BASE,
+  startEditorRuntime,
+  testFlow,
+  openEditor,
+  importFlow,
+  setKey,
+  setNode,
+  deploy,
+  inject,
+  nextDebug,
+};

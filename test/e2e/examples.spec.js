@@ -4,11 +4,13 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { test, expect } = require("@playwright/test");
 const D = require("./drive");
-const { hs256, dir, rsa, ec } = require("../fixtures/jose-samples");
+const { hs256, secrets, tokens, pemKeys, keySets } = require("../fixtures/jose-samples");
 
 const EXAMPLES = path.resolve(__dirname, "../../examples");
 const PACKAGE_TYPES = Object.keys(require("../../package.json")["node-red"].nodes);
-const SAMPLE_KEYS = [hs256.secret, dir.secret, rsa.pkcs8, JSON.stringify(ec.privateJwk)];
+const ecPrivate = keySets.privateKeys.find((key) => key.kty === "EC");
+const ecPublicSet = { keys: keySets.published.keys.filter((key) => key.kid === ecPrivate.kid) };
+const SAMPLE_KEYS = [hs256.secret, secrets.secret64, pemKeys.rsaPrivate, JSON.stringify(ecPrivate)];
 const files = fs.readdirSync(EXAMPLES).filter((f) => f.endsWith(".json"));
 const load = (file) => JSON.parse(fs.readFileSync(path.join(EXAMPLES, file), "utf8"));
 const CLAIMS = { "urn:example:claim": true, iss: hs256.issuer, aud: hs256.audience };
@@ -29,7 +31,7 @@ test("the examples use every node type and hold no key material but jose's sampl
     for (const value of Object.values(n.credentials)) expect(SAMPLE_KEYS, n.id).toContain(value);
   }
   const served = nodes.filter((n) => n.type === "template").map((n) => JSON.parse(n.template));
-  expect(served).toEqual([ec.publicJwks]);
+  expect(served).toEqual([ecPublicSet]);
 });
 
 // Import one example and Deploy it. The only edit is the port in examples that call this Node-RED itself.
@@ -87,10 +89,10 @@ test("01: signs jose's published token, and a new one", async ({ page }) => {
 
 test("02: decrypts jose's published token, and a new one", async ({ page }) => {
   const file = "02-encrypt-and-decrypt.json";
-  expect(load(file).find((n) => n.id === "jose_ex2_pub_inject").payload).toBe(dir.token);
+  expect(load(file).find((n) => n.id === "jose_ex2_pub_inject").payload).toBe(tokens.cbc);
   await run(page, file);
   const published = await D.nextDebug(page, "jose_ex2_pub_claims", () => D.inject(page, "jose_ex2_pub_inject"));
-  expect(published).toEqual(dir.claims);
+  expect(published).toEqual({ ...hs256.claims, iat: 1669055989 });
   expectNewClaims(await D.nextDebug(page, "jose_ex2_claims", () => D.inject(page, "jose_ex2_inject")));
   await screenshot(page, file);
 });
@@ -110,11 +112,11 @@ test("04: verifies against the key set that the flow serves", async ({ page }) =
   const [token, claims] = await injectBoth(page, "jose_ex4_inject", "jose_ex4_token", "jose_ex4_claims");
   expect(JSON.parse(Buffer.from(token.split(".")[0], "base64url"))).toMatchObject({
     alg: "ES256",
-    kid: ec.privateJwk.kid,
+    kid: ecPrivate.kid,
   });
   expectNewClaims(claims);
   const served = await fetch(`${nr.base}/jose-example-jwks`);
-  expect(await served.json()).toEqual(ec.publicJwks);
+  expect(await served.json()).toEqual(ecPublicSet);
   await screenshot(page, file);
 });
 
