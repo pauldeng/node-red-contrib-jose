@@ -1,6 +1,6 @@
 {
   "name": "@pauldeng/node-red-contrib-jose",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Node-RED nodes to sign, verify, encrypt and decrypt JSON Web Tokens with jose (JWS, JWE, JWK, JWKS)",
   "license": "MIT",
   "author": "Paul Deng",
