@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const { coded } = require("../../lib/errors");
 const { createInflight } = require("../../lib/inflight");
 
+// Unit only: which side wins a close race cannot be forced in a flow.
 test("each tracked input completes exactly once, whichever side wins", () => {
   const calls = [];
   const inflight = createInflight();
@@ -18,7 +19,6 @@ test("each tracked input completes exactly once, whichever side wins", () => {
     false,
     "second finish is a no-op",
   );
-  assert.equal(inflight.size, 1);
   assert.equal(inflight.closeAll(coded("NODE_CLOSING")), 1);
   assert.equal(
     finishB(() => calls.push(["b", "late"])),

@@ -16,8 +16,6 @@ const pem = {
   pkcs8: (name) => pairs[name].privateKey.export({ type: "pkcs8", format: "pem" }),
   pkcs1: () => pairs.rsa.privateKey.export({ type: "pkcs1", format: "pem" }),
   sec1: () => pairs.p256.privateKey.export({ type: "sec1", format: "pem" }),
-  spki: (name) => pairs[name].publicKey.export({ type: "spki", format: "pem" }),
-  rsaPublicPkcs1: () => pairs.rsa.publicKey.export({ type: "pkcs1", format: "pem" }),
   encrypted: (name, passphrase) =>
     pairs[name].privateKey.export({ type: "pkcs8", format: "pem", cipher: "aes-256-cbc", passphrase }),
 };

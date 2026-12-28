@@ -3,7 +3,7 @@
 // Register comms waiters BEFORE deploy/inject; they do not replay prior debug messages.
 const { randomBytes } = require("node:crypto");
 const { spawn } = require("node:child_process");
-const { once } = require("node:events");
+const { EventEmitter, once } = require("node:events");
 const { createInterface } = require("node:readline");
 const { mkdtemp, rm, writeFile } = require("node:fs/promises");
 const os = require("node:os");
@@ -37,18 +37,18 @@ async function startNodeRed({ packageDir, settings = {}, timeoutMs = 30_000, log
     })());
 
   const wait = async (set, match, ms, description) => {
-    const result = Promise.withResolvers();
-    const waiter = { match, resolve: result.resolve, reject: result.reject };
+    const hit = new EventEmitter();
+    const stopped = new AbortController(); // abort() is a no-op after the first call
+    const waiter = { match, resolve: (value) => hit.emit("hit", value), reject: (err) => stopped.abort(err) };
     set.add(waiter);
-    const timer = setTimeout(
-      () =>
-        result.reject(new Error(`timed out waiting for ${description}; last logs:\n${lines.slice(-10).join("\n")}`)),
-      ms,
-    ); // deadline, cleared on every settle path
     try {
-      return await result.promise;
+      const signal = AbortSignal.any([stopped.signal, AbortSignal.timeout(ms)]);
+      const [value] = await once(hit, "hit", { signal });
+      return value;
+    } catch {
+      if (stopped.signal.aborted) throw stopped.signal.reason;
+      throw new Error(`timed out waiting for ${description}; last logs:\n${lines.slice(-10).join("\n")}`);
     } finally {
-      clearTimeout(timer);
       set.delete(waiter);
     }
   };

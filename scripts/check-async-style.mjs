@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Enforced gate for the two rules the maintainer repeated most across five packages:
 //   1. runtime AND test code use async/await: no `.then/.catch/.finally` chains, no `new Promise`,
-//      no `Promise.<x>` other than the concurrency combinators (all/allSettled/race/any/withResolvers)
+//      no `Promise.<x>` other than the concurrency combinators (all/allSettled/race/any)
 //   2. tests wait for signals, not time: no sleeps, no setInterval polling
 // Syntax is not proof of rejection handling; behavioral tests still prove settlement and cleanup.
 // Usage: node check-async-style.mjs <file-or-dir>... [--allow-timers]     exit 1 on any violation
@@ -36,8 +36,8 @@ const promiseRules = [
   [/\.catch\s*\(/, ".catch(): use try/catch around await"],
   [/\.finally\s*\(/, ".finally(): use try/finally around await"],
   [
-    /\bPromise\.(?!all\b|allSettled\b|race\b|any\b|withResolvers\b)\w+\s*\(/,
-    "Promise.<x>(): only all/allSettled/race/any/withResolvers express concurrency",
+    /\bPromise\.(?!all\b|allSettled\b|race\b|any\b)\w+\s*\(/,
+    "Promise.<x>(): only all/allSettled/race/any express concurrency",
   ],
 ];
 const timerRules = [
