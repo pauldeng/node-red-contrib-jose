@@ -12,6 +12,10 @@ All notable changes to this project are documented here. Format: Keep a Changelo
 
 - Direct encryption (`dir`) accepts a 64-byte secret and then uses `A256CBC-HS512`. A 32-byte secret still uses `A256GCM`.
 
+### Security
+
+- `jose-verify` and `jose-decrypt` with Bearer stripping no longer block Node-RED on a crafted value of many spaces and a line break. The check time grew with the square of the length. An HTTP `Authorization` header cannot carry such a value, but a message body can.
+
 ### Changed
 
 - jose 6.2.12 is updated to 6.3.1.
