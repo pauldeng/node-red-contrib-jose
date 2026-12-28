@@ -15,6 +15,7 @@ All notable changes to this project are documented here. Format: Keep a Changelo
 ### Changed
 
 - jose 6.2.12 is updated to 6.3.1.
+- The five examples use the public sample keys and claims of the jose project. They work after import and Deploy, with nothing to paste.
 - Development tools are updated. The `express` override is removed, because Node-RED 5.0.12 pins the fixed version.
 - `npm run profile` replaces `npm run bench`.
 

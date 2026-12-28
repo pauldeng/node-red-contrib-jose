@@ -17,6 +17,6 @@ Runtime/editor type names, persisted fields, message shapes and error codes are 
 
 - Node-RED >= 5 on Node.js >= 24; no compatibility code for older versions.
 - `async`/`await` only; no `.then` chains or `new Promise` in runtime or test code.
-- Secrets only in credentials; never in `defaults`, examples, logs or tests committed to git.
+- Secrets only in credentials; never in `defaults`, logs or files committed to git. The only exception is the public sample keys of the jose project, in `examples/` and `test/fixtures/jose-samples.js`, each with a link to its source.
 - Each input settles exactly once via `done()`; errors are new sanitized `Error`s with an allowlisted `code`.
 - Commit only when the maintainer asks. `main` is protected: every change, including release version bumps, lands through a pull request with green CI. Never publish.
