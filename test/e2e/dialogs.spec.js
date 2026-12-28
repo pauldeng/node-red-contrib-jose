@@ -1,302 +1,337 @@
 "use strict";
-// Editor smoke: the dialogs open clean, persist edits and switch conditional rows without overflow.
-const { test, expect } = require("./fixtures");
-const E = require("./editor");
+/* global $ */
+// The five dialogs in the real editor: layout, tabs, saved values, validation and help. One Node-RED for the file.
+const { test, expect } = require("@playwright/test");
 const crypto = require("node:crypto");
+const path = require("node:path");
+const E = require("./editor");
+const { startNodeRed } = require("../helpers/node-red");
 
+let nr;
+test.beforeAll(async () => {
+  nr = await startNodeRed({ packageDir: path.resolve(__dirname, "../..") });
+});
+test.afterAll(async () => {
+  await nr?.stop();
+});
+
+const OPERATIONS = ["sign1", "verify1", "encrypt1", "decrypt1"];
+const key = (id, family) => ({
+  id,
+  type: "jose-key",
+  name: family,
+  family,
+  source: "secret",
+  alg: "auto",
+  secretEncoding: "base64",
+  credentials: { secret: crypto.randomBytes(32).toString("base64") },
+});
+// The operation nodes omit every optional property: the runtime accepts that, so the dialogs must too.
+const node = (id, keyId) => ({
+  id,
+  type: `jose-${id.slice(0, -1)}`,
+  z: "tab1",
+  key: keyId,
+  wires: id.startsWith("sign") || id.startsWith("encrypt") ? [[]] : [[], []],
+});
 const flow = [
   { id: "tab1", type: "tab", label: "dialogs" },
-  {
-    id: "key1",
-    type: "jose-key",
-    name: "k",
-    family: "signing",
-    source: "secret",
-    alg: "auto",
-    secretEncoding: "base64",
-    credentials: { secret: crypto.randomBytes(32).toString("base64") },
-  },
-  {
-    id: "sign1",
-    type: "jose-sign",
-    z: "tab1",
-    name: "",
-    key: "key1",
-    claims: "payload",
-    claimsType: "msg",
-    typ: "JWT",
-    expiryMode: "ttl",
-    ttlSeconds: 3600,
-    expiresAt: "",
-    issuedAt: true,
-    notBeforeMode: "preserve",
-    notBeforeSeconds: 0,
-    notBeforeAt: "",
-    tokenTo: "payload",
-    tokenToType: "msg",
-    wires: [["verify1"]],
-  },
-  {
-    id: "verify1",
-    type: "jose-verify",
-    z: "tab1",
-    name: "",
-    key: "key1",
-    tokenFrom: "payload",
-    tokenFromType: "msg",
-    stripBearer: true,
-    typ: "JWT",
-    requiredClaims: "exp",
-    claimsTo: "payload",
-    claimsToType: "msg",
-    failureMode: "catch",
-    wires: [[], []],
-  },
-  {
-    id: "key2",
-    type: "jose-key",
-    name: "enc",
-    family: "encryption",
-    source: "secret",
-    alg: "auto",
-    secretEncoding: "base64",
-    credentials: { secret: crypto.randomBytes(32).toString("base64") },
-  },
-  {
-    id: "encrypt1",
-    type: "jose-encrypt",
-    z: "tab1",
-    name: "",
-    key: "key2",
-    claims: "payload",
-    claimsType: "msg",
-    typ: "JWT",
-    expiryMode: "ttl",
-    ttlSeconds: 3600,
-    expiresAt: "",
-    issuedAt: true,
-    notBeforeMode: "preserve",
-    notBeforeSeconds: 0,
-    notBeforeAt: "",
-    tokenTo: "payload",
-    tokenToType: "msg",
-    wires: [["decrypt1"]],
-  },
-  {
-    id: "decrypt1",
-    type: "jose-decrypt",
-    z: "tab1",
-    name: "",
-    key: "key2",
-    tokenFrom: "payload",
-    tokenFromType: "msg",
-    stripBearer: false,
-    typ: "JWT",
-    requiredClaims: "exp",
-    claimsTo: "payload",
-    claimsToType: "msg",
-    failureMode: "catch",
-    wires: [[], []],
-  },
+  key("key1", "signing"),
+  key("key2", "encryption"),
+  node("sign1", "key1"),
+  node("verify1", "key1"),
+  node("encrypt1", "key2"),
+  node("decrypt1", "key2"),
 ];
 
-for (const theme of E.THEMES) {
-  test(`jose-sign dialog (${theme})`, async ({ page, nr }) => {
-    await nr.deploy(flow);
-    await page.setViewportSize(E.VIEWPORTS[1]);
-    await E.gotoEditor(page, nr, theme);
-    await E.openNode(page, "sign1");
-    await expect(page.locator(".red-ui-tray-content .input-error")).toHaveCount(0);
-    await expect(page.locator("#node-input-ttlSeconds")).toBeVisible();
-    await expect(page.locator("#node-input-expiresAt")).toBeHidden();
-    await E.assertNoOverflow(page);
-    await page.screenshot({ path: `test/e2e/screenshots/jose-sign-${theme}.png` });
-    await page.selectOption("#node-input-expiryMode", "absolute");
-    await expect(page.locator("#node-input-ttlSeconds")).toBeHidden();
-    await page.fill("#node-input-expiresAt", "1700000000");
-    // TypedInput widgets are driven through their API; page.fill cannot reach the wrapped input.
-    await page.evaluate(() => window.$("#node-input-issuer").typedInput("value", "https://issuer.example"));
-    await page.evaluate(() => window.$("#node-input-jti").typedInput("type", "uuid"));
-    await page.fill("#node-input-name", "edited");
-    await expect(page.locator(".red-ui-tray-content .input-error")).toHaveCount(0);
-    await E.closeDialog(page);
-    await E.openNode(page, "sign1");
-    await expect(page.locator("#node-input-name")).toHaveValue("edited");
-    await expect(page.locator("#node-input-expiryMode")).toHaveValue("absolute");
-    await expect(page.locator("#node-input-expiresAt")).toHaveValue("1700000000");
-    await expect(page.locator("#node-input-ttlSeconds")).toHaveValue("3600", "hidden value is kept");
-    expect(await page.evaluate(() => window.$("#node-input-issuer").typedInput("value"))).toBe(
-      "https://issuer.example",
-    );
-    expect(await page.evaluate(() => window.$("#node-input-jti").typedInput("type"))).toBe("uuid");
-    await E.closeDialog(page, { save: false });
-  });
+async function open(page, theme = "light", size = { width: 800, height: 600 }) {
+  await nr.deploy(flow);
+  await page.setViewportSize(size);
+  await E.gotoEditor(page, nr, theme);
+}
+const invalid = (page) => page.locator(".red-ui-tray-content .input-error");
+const typed = (page, name, method = "value", value) =>
+  page.evaluate(
+    ([n, m, v]) => $(`#node-input-${n}`).typedInput(...(v === null ? [m] : [m, v])),
+    [name, method, value ?? null],
+  );
 
-  test(`jose-verify dialog (${theme})`, async ({ page, nr }) => {
-    await nr.deploy(flow);
-    await page.setViewportSize(E.VIEWPORTS[1]);
-    await E.gotoEditor(page, nr, theme);
-    await E.openNode(page, "verify1");
-    await expect(page.locator(".red-ui-tray-content .input-error")).toHaveCount(0);
-    await expect(page.locator("#node-input-stripBearer")).toBeChecked();
-    await E.assertNoOverflow(page);
-    await page.screenshot({ path: `test/e2e/screenshots/jose-verify-${theme}.png` });
-    await page.setViewportSize(E.VIEWPORTS[0]);
-    await E.settled(page);
-    await E.assertNoOverflow(page);
-    await page.screenshot({ path: `test/e2e/screenshots/jose-verify-${theme}-wide.png` });
-    await page.setViewportSize(E.VIEWPORTS[1]);
-    await E.settled(page);
-    await page.selectOption("#node-input-failureMode", "output");
-    await page.uncheck("#node-input-stripBearer");
-    await page.fill("#node-input-requiredClaims", "exp, sub");
-    await page.fill("#node-input-clockTolerance", "30");
-    await page.evaluate(() => window.$("#node-input-headerTo").typedInput("value", "header"));
-    await page.fill("#node-input-audience", "api, worker");
-    await E.closeDialog(page);
-    await E.openNode(page, "verify1");
-    await expect(page.locator("#node-input-failureMode")).toHaveValue("output");
-    await expect(page.locator("#node-input-stripBearer")).not.toBeChecked();
-    await expect(page.locator("#node-input-requiredClaims")).toHaveValue("exp, sub");
-    await expect(page.locator("#node-input-clockTolerance")).toHaveValue("30");
-    expect(await page.evaluate(() => window.$("#node-input-headerTo").typedInput("value"))).toBe("header");
-    await page.evaluate(() => window.$("#node-input-headerTo").typedInput("value", "payload.header"));
-    const nestedInvalid = await page.evaluate(() => {
-      const input = window.$("#node-input-headerTo");
-      return input.hasClass("input-error") || input.closest(".red-ui-typedInput-container").hasClass("input-error");
-    });
-    expect(nestedInvalid, "a header path nested inside claimsTo is flagged").toBe(true);
-    await expect(page.locator("#node-input-audience")).toHaveValue("api, worker");
-    await E.closeDialog(page, { save: false });
-  });
-
-  test(`jose-encrypt and jose-decrypt dialogs (${theme})`, async ({ page, nr }) => {
-    await nr.deploy(flow);
-
-    await page.setViewportSize(E.VIEWPORTS[1]);
-
-    await E.gotoEditor(page, nr, theme);
-
-    await E.openNode(page, "encrypt1");
-
-    await expect(page.locator(".red-ui-tray-content .input-error")).toHaveCount(0);
-
-    await E.assertNoOverflow(page);
-
-    await page.screenshot({ path: `test/e2e/screenshots/jose-encrypt-${theme}.png` });
-
-    await page.fill("#node-input-name", "enc edited");
-
-    await E.closeDialog(page);
-
-    await E.openNode(page, "encrypt1");
-
-    await expect(page.locator("#node-input-name")).toHaveValue("enc edited");
-
-    await E.closeDialog(page, { save: false });
-
-    await E.openNode(page, "decrypt1");
-
-    await expect(page.locator(".red-ui-tray-content .input-error")).toHaveCount(0);
-
-    await expect(page.locator("#node-input-stripBearer")).not.toBeChecked();
-
-    await E.assertNoOverflow(page);
-
-    await page.screenshot({ path: `test/e2e/screenshots/jose-decrypt-${theme}.png` });
-    await page.setViewportSize(E.VIEWPORTS[0]);
-    await E.settled(page);
-    await E.assertNoOverflow(page);
-    await page.screenshot({ path: `test/e2e/screenshots/jose-decrypt-${theme}-wide.png` });
-    await page.setViewportSize(E.VIEWPORTS[1]);
-    await E.settled(page);
-    await page.fill("#node-input-audience", "service-a, service-b");
-    await page.selectOption("#node-input-failureMode", "output");
-    await E.closeDialog(page);
-    await E.openNode(page, "decrypt1");
-    await expect(page.locator("#node-input-audience")).toHaveValue("service-a, service-b");
-    await expect(page.locator("#node-input-failureMode")).toHaveValue("output");
-    await page.fill("#node-input-audience", "cancelled");
-    await E.closeDialog(page, { save: false });
-    await E.openNode(page, "decrypt1");
-    await expect(page.locator("#node-input-audience")).toHaveValue("service-a, service-b");
-    await page.fill("#node-input-audience", "");
-    await E.closeDialog(page);
-    await E.openNode(page, "decrypt1");
-    await expect(page.locator("#node-input-audience")).toHaveValue("");
-    await E.closeDialog(page, { save: false });
-  });
-
-  test(`jose-key algorithm list follows the family (${theme})`, async ({ page, nr }) => {
-    await nr.deploy(flow);
-    await page.setViewportSize(E.VIEWPORTS[1]);
-    await E.gotoEditor(page, nr, theme);
-    await E.openConfig(page, "jose-key", "key1");
-    const options = () => page.locator("#node-config-input-alg option").allTextContents();
-    await expect(page.locator("#node-config-input-alg")).toHaveValue("auto");
-    expect(await options()).toContain("HS256");
-    await page.selectOption("#node-config-input-family", "encryption");
-    expect(await options()).toContain("dir");
-    expect(await options()).not.toContain("HS256");
-    await expect(page.locator("#node-config-input-secretEncoding")).toBeVisible();
-    await page.selectOption("#node-config-input-source", "pem");
-    await expect(page.locator("#node-config-input-secretEncoding")).toBeHidden();
-    await expect(page.locator("#node-config-input-pem")).toBeVisible();
-    await expect(page.locator("#node-config-input-alg")).toBeVisible();
-    await page.selectOption("#node-config-input-source", "local-jwks");
-    await expect(page.locator("#node-config-input-alg")).toBeHidden();
-    await expect(page.locator("#node-config-input-algorithms")).toBeVisible();
-    await expect(page.locator("#node-config-input-jwk")).toBeVisible();
-    await page.selectOption("#node-config-input-source", "remote-jwks");
-    await expect(page.locator("#node-config-input-jwk")).toBeHidden();
-    for (const field of ["url", "allowInsecureLoopback", "cacheSeconds", "timeoutSeconds", "algorithms"])
-      await expect(page.locator(`#node-config-input-${field}`)).toBeVisible();
-    // Node-RED validates on change/keyup; fill alone does not fire those, so dispatch change after each value.
-    const setUrl = async (value) => {
-      await page.fill("#node-config-input-url", value);
-      await page.locator("#node-config-input-url").dispatchEvent("change");
+// Every field of a tab has one left edge and one width, and no label wraps.
+async function assertAligned(page) {
+  const { fields, wrapped } = await page.evaluate(() => {
+    const visible = (el) => el.offsetParent !== null;
+    const rows = [...document.querySelectorAll(".jose-dialog .form-row")].filter(visible);
+    return {
+      fields: rows
+        .map((row) =>
+          row.querySelector(
+            ':scope > input:not([type="checkbox"]):not([type="hidden"]), :scope > select, :scope > div',
+          ),
+        )
+        .filter((el) => el && visible(el) && !el.matches(".form-tips"))
+        .map((el) => {
+          const box = el.getBoundingClientRect();
+          return `${Math.round(box.x)}+${Math.round(box.width)}`;
+        }),
+      wrapped: rows
+        .map((row) => row.querySelector("label"))
+        .filter((label) => label && (label.scrollWidth > label.clientWidth || label.offsetHeight > 30))
+        .map((label) => label.textContent.trim()),
     };
-    await setUrl("http://127.0.0.1:1880/jwks");
-    await expect(page.locator("#node-config-input-url")).toHaveClass(/input-error/);
-    await page.check("#node-config-input-allowInsecureLoopback");
-    await expect(page.locator("#node-config-input-url")).not.toHaveClass(/input-error/);
-    await setUrl("https://user:pw@issuer.example/jwks");
-    await expect(page.locator("#node-config-input-url")).toHaveClass(/input-error/);
-    await setUrl("https://issuer.example/.well-known/jwks.json");
-    await expect(page.locator("#node-config-input-url")).not.toHaveClass(/input-error/);
-    await page.selectOption("#node-config-input-family", "signing");
-    await page.fill("#node-config-input-algorithms", "ES256, RS256");
-    await page.fill("#node-config-input-cacheSeconds", "120");
-    await page.fill("#node-config-input-timeoutSeconds", "3");
-    for (const field of ["algorithms", "cacheSeconds", "timeoutSeconds"])
-      await page.locator(`#node-config-input-${field}`).dispatchEvent("change");
-    await expect(page.locator("#node-config-input-timeoutSeconds")).not.toHaveClass(/input-error/);
-    await E.assertNoOverflow(page);
-    await page.screenshot({ path: `test/e2e/screenshots/jose-key-remote-${theme}.png` });
-    await page.setViewportSize(E.VIEWPORTS[0]);
-    await E.settled(page);
-    await E.assertNoOverflow(page);
-    await page.screenshot({ path: `test/e2e/screenshots/jose-key-remote-${theme}-wide.png` });
-    await page.selectOption("#node-config-input-source", "secret");
-    await expect(page.locator("#node-config-input-url")).toBeHidden();
-    await page.selectOption("#node-config-input-source", "remote-jwks");
-    await expect(page.locator("#node-config-input-cacheSeconds")).toHaveValue("120");
-    await E.closeDialog(page, { config: true });
-    await E.openConfig(page, "jose-key", "key1");
-    await expect(page.locator("#node-config-input-source")).toHaveValue("remote-jwks");
-    await expect(page.locator("#node-config-input-url")).toHaveValue("https://issuer.example/.well-known/jwks.json");
-    await expect(page.locator("#node-config-input-algorithms")).toHaveValue("ES256, RS256");
-    await expect(page.locator("#node-config-input-cacheSeconds")).toHaveValue("120");
-    await expect(page.locator("#node-config-input-timeoutSeconds")).toHaveValue("3");
-    await expect(page.locator("#node-config-input-allowInsecureLoopback")).toBeChecked();
-    await E.closeDialog(page, { save: false, config: true });
   });
+  expect(fields.length).toBeGreaterThan(1);
+  expect([...new Set(fields)], "one left edge and width").toHaveLength(1);
+  expect(wrapped, "wrapped or cut labels").toEqual([]);
 }
 
-test("an invalid imported key family opens without breaking the editor", async ({ page, nr }) => {
-  await nr.deploy(flow.map((node) => (node.id === "key1" ? { ...node, family: "invalid" } : node)));
+for (const [theme, size] of [
+  ["light", { width: 800, height: 600 }],
+  ["dark", { width: 1440, height: 900 }],
+])
+  test(`every dialog opens clean and aligned (${theme} ${size.width}px)`, async ({ page }) => {
+    await open(page, theme, size);
+    for (const id of OPERATIONS) {
+      // Valid on the canvas before the dialog was ever open.
+      expect(await page.evaluate((id) => RED.nodes.node(id).valid, id), `${id} valid`).toBe(true);
+      await E.openNode(page, id);
+      await expect(E.tabLink(page, "general")).toHaveAttribute("aria-selected", "true");
+      for (const tab of ["general", "advanced"]) {
+        await E.tabLink(page, tab).click();
+        await expect(invalid(page)).toHaveCount(0);
+        await assertAligned(page);
+        await E.assertNoOverflow(page);
+        if (tab === "general") {
+          const [name, footer] = await Promise.all(
+            ["#node-input-name", ".red-ui-tray-footer"].map((selector) => page.locator(selector).boundingBox()),
+          );
+          expect(name.y + name.height, `${id}: Name is above the footer`).toBeLessThanOrEqual(footer.y);
+        }
+        await page.screenshot({ path: `test/e2e/screenshots/${id.slice(0, -1)}-${tab}-${theme}.png` });
+      }
+      await E.closeDialog(page, { save: false });
+    }
+    await E.openConfig(page, "jose-key", "key1");
+    await expect(invalid(page)).toHaveCount(0);
+    await assertAligned(page);
+    await E.assertNoOverflow(page);
+    await page.screenshot({ path: `test/e2e/screenshots/jose-key-${theme}.png` });
+    await E.closeDialog(page, { save: false, config: true });
+  });
+
+test("omitted properties show the runtime defaults and a rename saves them", async ({ page }) => {
+  await open(page);
+  for (const id of OPERATIONS) {
+    const producer = id.startsWith("sign") || id.startsWith("encrypt");
+    await E.openNode(page, id);
+    await expect(page.locator("#node-input-typ")).toHaveValue("JWT");
+    if (producer) {
+      await expect(page.locator("#node-input-expiryMode")).toHaveValue("ttl");
+      await expect(page.locator("#node-input-ttlSeconds")).toHaveValue("3600");
+      await expect(page.locator("#node-input-notBeforeMode")).toHaveValue("preserve");
+      await expect(page.locator("#node-input-issuedAt")).toBeChecked();
+    } else {
+      await expect(page.locator("#node-input-failureMode")).toHaveValue("catch");
+      await expect(page.locator("#node-input-requiredClaims")).toHaveValue("exp");
+      await expect(page.locator("#node-input-stripBearer")).toBeChecked({ checked: id === "verify1" });
+    }
+    await page.fill("#node-input-name", "renamed");
+    await E.closeDialog(page);
+    const saved = await page.evaluate((id) => {
+      const n = RED.nodes.node(id);
+      return n.type.endsWith("sign") || n.type.endsWith("encrypt") ? [n.claims, n.tokenTo] : [n.tokenFrom, n.claimsTo];
+    }, id);
+    expect(saved, id).toEqual(["payload", "payload"]);
+  }
+});
+
+test("values on both tabs survive save and reopen, and cancel keeps them", async ({ page }) => {
+  await open(page);
+
+  await E.openNode(page, "sign1");
+  await expect(page.locator("#node-input-expiresAt")).toBeHidden();
+  await page.selectOption("#node-input-expiryMode", "absolute");
+  await expect(page.locator("#node-input-ttlSeconds")).toBeHidden();
+  await page.fill("#node-input-expiresAt", "1700000000");
+  await E.tabLink(page, "advanced").click();
+  await typed(page, "issuer", "value", "https://issuer.example");
+  await typed(page, "jti", "type", "uuid");
+  await E.closeDialog(page);
+  await E.openNode(page, "sign1");
+  await expect(page.locator("#node-input-expiresAt")).toHaveValue("1700000000");
+  await expect(page.locator("#node-input-ttlSeconds")).toHaveValue("3600"); // hidden value is kept
+  expect(await typed(page, "issuer")).toBe("https://issuer.example");
+  expect(await typed(page, "jti", "type")).toBe("uuid");
+  await E.closeDialog(page, { save: false });
+
+  await E.openNode(page, "verify1");
+  await page.fill("#node-input-audience", "api, worker");
+  await page.selectOption("#node-input-failureMode", "output");
+  await E.tabLink(page, "advanced").click();
+  await page.uncheck("#node-input-stripBearer");
+  await page.fill("#node-input-requiredClaims", "exp, sub");
+  await page.fill("#node-input-clockTolerance", "30");
+  await typed(page, "headerTo", "value", "header");
+  await E.closeDialog(page);
+  await E.openNode(page, "verify1");
+  await expect(page.locator("#node-input-audience")).toHaveValue("api, worker");
+  await expect(page.locator("#node-input-failureMode")).toHaveValue("output");
+  await expect(page.locator("#node-input-stripBearer")).not.toBeChecked();
+  await expect(page.locator("#node-input-requiredClaims")).toHaveValue("exp, sub");
+  await expect(page.locator("#node-input-clockTolerance")).toHaveValue("30");
+  expect(await typed(page, "headerTo")).toBe("header");
+  await page.fill("#node-input-audience", "cancelled");
+  await E.closeDialog(page, { save: false });
+  await E.openNode(page, "verify1");
+  await expect(page.locator("#node-input-audience")).toHaveValue("api, worker");
+  await page.fill("#node-input-audience", "");
+  await E.closeDialog(page);
+  await E.openNode(page, "verify1");
+  await expect(page.locator("#node-input-audience")).toHaveValue("");
+  await E.closeDialog(page, { save: false });
+});
+
+test("a tab with an invalid visible field has a dot until the field is valid", async ({ page }) => {
+  await open(page);
+  const dot = /jose-tab-error/;
+
+  await E.openNode(page, "verify1");
+  await E.tabLink(page, "advanced").click();
+  await page.fill("#node-input-clockTolerance", "999");
+  await page.locator("#node-input-clockTolerance").dispatchEvent("change");
+  await E.tabLink(page, "general").click();
+  await expect(E.tabLink(page, "advanced")).toHaveClass(dot);
+  await expect(E.tabLink(page, "advanced")).toHaveAttribute("title", /invalid/);
+  await expect(E.tabLink(page, "general")).not.toHaveClass(dot);
+  await E.tabLink(page, "advanced").click();
+  await page.locator("#node-input-clockTolerance").hover();
+  await expect(page.locator(".red-ui-popover")).toContainText("0 to 300 seconds");
+  await page.fill("#node-input-clockTolerance", "30");
+  await page.locator("#node-input-clockTolerance").dispatchEvent("change");
+  await expect(E.tabLink(page, "advanced")).not.toHaveClass(dot);
+  await typed(page, "headerTo", "value", "payload.header");
+  await expect(E.tabLink(page, "advanced")).toHaveClass(dot);
+  await expect(page.locator("#node-input-headerTo + .red-ui-typedInput-container")).toHaveAttribute(
+    "title",
+    "Overlaps Claims to",
+  );
+  await E.closeDialog(page, { save: false });
+
+  // A missing key gives its reason too.
+  await E.openNode(page, "sign1");
+  await page.selectOption("#node-input-key", "_ADD_");
+  await expect(E.tabLink(page, "general")).toHaveClass(dot);
+  await page.locator("#node-input-key").hover();
+  await expect(page.locator(".red-ui-popover").filter({ hasText: "Key" })).toBeVisible();
+  await E.closeDialog(page, { save: false });
+
+  // A field of an inactive mode does not count.
+  await E.openNode(page, "sign1");
+  await page.selectOption("#node-input-expiryMode", "absolute");
+  await expect(E.tabLink(page, "general")).toHaveClass(dot);
+  await page.selectOption("#node-input-expiryMode", "preserve");
+  await expect(E.tabLink(page, "general")).not.toHaveClass(dot);
+  await E.closeDialog(page, { save: false });
+});
+
+test("tabs work from the keyboard", async ({ page }) => {
+  await open(page);
+  await E.openNode(page, "sign1");
+  await E.tabLink(page, "general").focus();
+  await page.keyboard.press("Tab");
+  await expect(E.tabLink(page, "advanced")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#node-input-typ")).toBeVisible();
+  await expect(E.tabLink(page, "advanced")).toHaveAttribute("aria-selected", "true");
+  await expect(E.tabLink(page, "general")).toHaveAttribute("aria-selected", "false");
+  await E.tabLink(page, "general").press(" ");
+  await expect(page.locator("#node-input-typ")).toBeHidden();
+  await expect(E.tabLink(page, "general")).toHaveAttribute("aria-selected", "true");
+  await E.closeDialog(page, { save: false });
+});
+
+test("jose-key shows the rows of the source, gives reasons and keeps typed values", async ({ page }) => {
+  await open(page);
+  await E.openConfig(page, "jose-key", "key1");
+  const field = (name) => page.locator(`#node-config-input-${name}`);
+  const options = () => field("alg").locator("option").allTextContents();
+  // Node-RED validates on change, which fill alone does not send.
+  const set = async (name, value) => {
+    await field(name).fill(value);
+    await field(name).dispatchEvent("change");
+  };
+  const reason = async (name, text) => {
+    await expect(field(name)).toHaveClass(/input-error/);
+    await field(name).hover();
+    await expect(page.locator(".red-ui-popover").filter({ hasText: text })).toBeVisible();
+    await page.mouse.move(0, 0); // the popover would cover the next control
+  };
+
+  expect(await options()).toContain("HS256");
+  await page.selectOption("#node-config-input-family", "encryption");
+  expect(await options()).toContain("dir");
+  expect(await options()).not.toContain("HS256");
+
+  await page.selectOption("#node-config-input-source", "pem");
+  await expect(field("secretEncoding")).toBeHidden();
+  await expect(field("pem")).toBeVisible();
+
+  await page.selectOption("#node-config-input-source", "jwk");
+  await expect(page.locator("#jose-jwk-label")).toHaveText("JWK");
+  await set("jwk", "{nope");
+  await reason("jwk", "Invalid JSON");
+  for (const accepted of ["${JOSE_JWK}", "__PWRD__", '{"kty":"oct"}']) {
+    await set("jwk", accepted);
+    await expect(field("jwk")).not.toHaveClass(/input-error/);
+  }
+  await set("jwk", "{nope");
+  await page.selectOption("#node-config-input-source", "secret"); // the inactive text is not checked
+  await expect(invalid(page)).toHaveCount(0);
+
+  await page.selectOption("#node-config-input-source", "local-jwks");
+  await expect(page.locator("#jose-jwk-label")).toHaveText("JWK Set");
+  await expect(field("alg")).toBeHidden();
+  await expect(field("jwk")).toHaveValue("{nope");
+  await reason("family", "A key set can only verify signatures");
+  await set("jwk", "");
+  await page.selectOption("#node-config-input-source", "remote-jwks");
+  await expect(field("jwk")).toBeHidden();
+  await reason("family", "A key set can only verify signatures");
+  await expect(field("family")).toHaveValue("encryption");
+  await page.selectOption("#node-config-input-family", "signing");
+  await expect(field("family")).not.toHaveClass(/input-error/);
+
+  await set("url", "http://127.0.0.1:1880/jwks");
+  await reason("url", "Use https");
+  await page.check("#node-config-input-allowInsecureLoopback");
+  await expect(field("url")).not.toHaveClass(/input-error/);
+  await set("url", "https://user:pw@issuer.example/jwks");
+  await reason("url", "Remove the user name");
+  await set("url", "https://issuer.example/jwks");
+  await set("algorithms", "HS256");
+  await reason("algorithms", "Only RS");
+  await set("algorithms", "ES256, RS256");
+  await set("cacheSeconds", "9999");
+  await reason("cacheSeconds", "1 to 3600 seconds");
+  await set("cacheSeconds", "120");
+  await set("timeoutSeconds", "3");
+  await expect(invalid(page)).toHaveCount(0);
+  await assertAligned(page);
+  await E.assertNoOverflow(page);
+  await E.closeDialog(page, { config: true });
+  await E.openConfig(page, "jose-key", "key1");
+  await expect(field("source")).toHaveValue("remote-jwks");
+  await expect(field("url")).toHaveValue("https://issuer.example/jwks");
+  await expect(field("algorithms")).toHaveValue("ES256, RS256");
+  await expect(field("cacheSeconds")).toHaveValue("120");
+  await expect(field("timeoutSeconds")).toHaveValue("3");
+  await expect(field("allowInsecureLoopback")).toBeChecked();
+  await E.closeDialog(page, { save: false, config: true });
+});
+
+test("an invalid imported key family opens without breaking the editor", async ({ page }) => {
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
+  await nr.deploy(flow.map((n) => (n.id === "key1" ? { ...n, family: "invalid" } : n)));
   await E.gotoEditor(page, nr);
   await E.openConfig(page, "jose-key", "key1");
   await expect(page.locator("#node-config-input-source")).toBeVisible();
@@ -306,83 +341,75 @@ test("an invalid imported key family opens without breaking the editor", async (
   await E.closeDialog(page, { config: true });
 });
 
-test("output path validators reject exact prototype segments and allow similar names", async ({ page, nr }) => {
-  await nr.deploy(flow);
-  await E.gotoEditor(page, nr);
-  for (const [id, property] of [
-    ["sign1", "tokenTo"],
-    ["verify1", "claimsTo"],
-    ["encrypt1", "tokenTo"],
-    ["decrypt1", "claimsTo"],
-  ]) {
-    await E.openNode(page, id);
-    for (const [value, valid] of [
-      ["__proto__.x", false],
-      ["payload.__proto__", false],
-      ["payload.__proto__safe", true],
-    ]) {
-      const result = await page.evaluate(
-        ({ id, property, value }) => {
-          const node = RED.nodes.node(id);
-          return node._def.defaults[property].validate.call(node, value);
-        },
-        { id, property, value },
-      );
-      expect(result, `${property}: ${value}`).toBe(valid);
-    }
-    await E.closeDialog(page, { save: false });
-  }
-});
-
-test("validators reject malformed imports without throwing and honor inactive fields", async ({ page, nr }) => {
-  await nr.deploy(flow);
-  await E.gotoEditor(page, nr);
-  const result = await page.evaluate(() => {
-    const results = [];
-    for (const id of ["verify1", "decrypt1"]) {
-      const node = RED.nodes.node(id);
-      for (const [field, value, extra, expected] of [
-        ["headerTo", "header", { claimsTo: 42 }, false],
-        ["issuer", ", ,", {}, false],
-        ["clockTolerance", null, {}, false],
-        ["clockTolerance", true, {}, false],
-        ["maxTokenAge", 31536001, {}, true],
-      ]) {
-        let actual;
-        try {
-          actual = node._def.defaults[field].validate?.call({ ...node, ...extra }, value) ?? true;
-        } catch {
-          actual = "threw";
-        }
-        results.push({ id, field, actual, expected });
-      }
-    }
-    const key = RED.nodes.node("key1");
-    results.push({
-      id: "key1",
-      field: "alg",
-      actual: key._def.defaults.alg.validate.call({ ...key, source: "local-jwks" }, "invalid-inactive"),
-      expected: true,
-    });
-    return results;
-  });
-  for (const row of result) expect(row.actual, `${row.id} ${row.field}`).toBe(row.expected);
-});
-
-test("remote validators match runtime types for imported settings", async ({ page, nr }) => {
-  await nr.deploy(flow);
-  await E.gotoEditor(page, nr);
+test("validators follow the runtime rules without a dialog", async ({ page }) => {
+  await open(page);
   const rows = await page.evaluate(() => {
-    const node = RED.nodes.node("key1");
-    const config = { ...node, source: "remote-jwks", url: "https://issuer.example/jwks" };
-    return ["cacheSeconds", "timeoutSeconds", "allowInsecureLoopback"].flatMap((field) =>
-      [null, "true", 1, true, [1], {}].map((value) => ({
-        field,
-        value,
-        actual: node._def.defaults[field].validate?.call(config, value) ?? true,
-        expected: field === "allowInsecureLoopback" ? typeof value === "boolean" : value === 1,
-      })),
-    );
+    const rows = [];
+    const check = (id, field, value, expected, extra = {}) => {
+      const node = RED.nodes.node(id);
+      let actual;
+      try {
+        actual = node._def.defaults[field].validate?.call({ ...node, ...extra }, value) ?? true;
+      } catch {
+        actual = "threw";
+      }
+      rows.push({ name: `${id}.${field} ${JSON.stringify([value, extra])}`, actual, expected });
+    };
+    for (const [id, field] of [
+      ["sign1", "tokenTo"],
+      ["encrypt1", "tokenTo"],
+      ["verify1", "claimsTo"],
+      ["decrypt1", "claimsTo"],
+    ]) {
+      check(id, field, undefined, true);
+      check(id, field, "", false);
+      check(id, field, "__proto__.x", false);
+      check(id, field, "payload.__proto__", false);
+      check(id, field, "payload.__proto__safe", true);
+    }
+    for (const id of ["sign1", "encrypt1"]) {
+      check(id, "ttlSeconds", undefined, true, { expiryMode: "ttl" });
+      check(id, "notBeforeSeconds", undefined, true, { notBeforeMode: "offset" });
+      check(id, "expiresAt", undefined, false, { expiryMode: "absolute" });
+      check(id, "notBeforeAt", undefined, false, { notBeforeMode: "absolute" });
+      check(id, "expiresAt", undefined, true, { expiryMode: "ttl" });
+      check(id, "notBeforeAt", undefined, true, { notBeforeMode: "preserve" });
+    }
+    for (const id of ["verify1", "decrypt1"]) {
+      check(id, "headerTo", "header", false, { claimsTo: 42 });
+      check(id, "issuer", ", ,", false);
+      check(id, "clockTolerance", null, false);
+      check(id, "clockTolerance", true, false);
+      check(id, "maxTokenAge", 31536001, true);
+      check(id, "headerTo", "result.sub.header", false, { claimsTo: "msg.result" });
+      check(id, "headerTo", "msg.result", false, { claimsTo: "result" });
+      check(id, "headerTo", "msg.result.header", false, { claimsTo: "msg.result" });
+      check(id, "headerTo", "msg.msg.result.header", false, { claimsTo: "msg.msg.result" });
+      check(id, "headerTo", "result", true, { claimsTo: "msg.msg.result" });
+    }
+    const remote = { source: "remote-jwks", url: "https://issuer.example/jwks" };
+    for (const value of [null, "true", 1, true, [1], {}]) {
+      check("key1", "cacheSeconds", value, value === 1, remote);
+      check("key1", "timeoutSeconds", value, value === 1, remote);
+      check("key1", "allowInsecureLoopback", value, typeof value === "boolean", remote);
+    }
+    check("key1", "alg", "invalid-inactive", true, { source: "local-jwks" });
+    check("key1", "family", undefined, true);
+    check("key1", "alg", undefined, true);
+    return rows;
   });
-  for (const row of rows) expect(row.actual, `${row.field}: ${JSON.stringify(row.value)}`).toBe(row.expected);
+  for (const row of rows) expect(row.actual, row.name).toBe(row.expected);
+});
+
+test("the help of every node renders its property lists", async ({ page }) => {
+  await open(page);
+  for (const type of ["jose-key", "jose-sign", "jose-verify", "jose-encrypt", "jose-decrypt"]) {
+    await page.evaluate((type) => RED.sidebar.help.show(type), type);
+    const help = page.locator(".red-ui-help").filter({ visible: true }).first();
+    await expect(help).toContainText("References");
+    expect(await help.innerText(), `${type}: raw list marker`).not.toMatch(/^\s*: |: \w+ \([^)]*\) :/m);
+    // Inputs and Outputs, and verify/decrypt have one list for each of their two outputs.
+    const lists = { "jose-key": 0, "jose-sign": 2, "jose-encrypt": 2, "jose-verify": 3, "jose-decrypt": 3 };
+    await expect(help.locator("dl.message-properties")).toHaveCount(lists[type]);
+  }
 });

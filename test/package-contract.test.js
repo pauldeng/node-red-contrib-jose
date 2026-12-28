@@ -10,7 +10,7 @@ const { execFileSync } = require("node:child_process");
 
 const ROOT = path.resolve(__dirname, "..");
 const pkg = require(path.join(ROOT, "package.json"));
-const ALLOWED = /^(package\.json|README\.md|CHANGELOG\.md|LICENSE)$|^(nodes|lib|icons|examples)\//;
+const ALLOWED = /^(package\.json|README\.md|CHANGELOG\.md|LICENSE)$|^(nodes|lib|icons|examples|resources)\//;
 
 function pack(args) {
   const out = JSON.parse(
@@ -32,6 +32,7 @@ test("tarball ships only allowed paths and every declared node file", () => {
   );
   for (const js of Object.values(pkg["node-red"].nodes))
     for (const f of [js, js.replace(/\.js$/, ".html")]) assert.ok(files.includes(f), `${f} not packed`);
+  assert.ok(files.includes("resources/jose-editor.js"), "the shared editor script is not packed");
 });
 
 test("packed tarball extracts and each entry registers its editor types", () => {

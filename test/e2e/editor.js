@@ -16,6 +16,10 @@ const settled = (page) =>
     ),
   );
 
+// Node-RED moves the focus into a new tray after a short delay; a fill before that can be lost.
+const focused = (page) => page.waitForFunction(() => document.activeElement?.closest(".red-ui-tray"));
+const tabLink = (page, name) => page.locator(`#jose-tabs a[href="#jose-tab-${name}"]`);
+
 async function gotoEditor(page, nr, theme = "light") {
   await page.addInitScript(
     ({ theme, token }) => {
@@ -35,11 +39,13 @@ async function openNode(page, id) {
   await page.evaluate((id) => RED.editor.edit(RED.nodes.node(id)), id);
   await expect(page.locator("#node-dialog-ok")).toBeVisible();
   await settled(page);
+  await focused(page);
 }
 async function openConfig(page, type, id = "_ADD_") {
   await page.evaluate(([t, i]) => RED.editor.editConfig("", t, i), [type, id]);
   await expect(page.locator("#node-config-dialog-ok")).toBeVisible();
   await settled(page);
+  await focused(page);
 }
 async function closeDialog(page, { save = true, config = false } = {}) {
   const sel = `#node-${config ? "config-" : ""}dialog-${save ? "ok" : "cancel"}`;
@@ -58,4 +64,14 @@ async function assertNoOverflow(page) {
   );
   expect(over, `tray overflows by ${over}px`).toBeLessThanOrEqual(20);
 }
-module.exports = { THEMES, VIEWPORTS, gotoEditor, openNode, openConfig, closeDialog, assertNoOverflow, settled };
+module.exports = {
+  THEMES,
+  VIEWPORTS,
+  gotoEditor,
+  openNode,
+  openConfig,
+  closeDialog,
+  assertNoOverflow,
+  settled,
+  tabLink,
+};
