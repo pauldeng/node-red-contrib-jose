@@ -1,5 +1,5 @@
 "use strict";
-// M0: the package loads inside a real Node-RED (so require("jose") works there) and password credentials round-trip.
+// The package loads inside a real Node-RED (so require("jose") works there) and password credentials round-trip.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");

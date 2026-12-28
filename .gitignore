@@ -8,6 +8,3 @@ test/e2e/screenshots/
 .env
 .claude/
 .codex/
-# planning documents are kept out of git and out of the package
-PLAN.md
-planning/

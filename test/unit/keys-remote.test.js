@@ -113,7 +113,7 @@ test("remote-jwks: resolver maps every failure shape to a stable code", async (t
     ["malformed", "ERR_JWKS_INVALID"],
     ["badMember", "ERR_JWKS_INVALID"],
     ["stall", "ERR_JWKS_TIMEOUT"],
-    ["bodyStall", "JWKS_FETCH"],
+    ["bodyStall", "ERR_JWKS_TIMEOUT"],
   ])
     await assert.rejects(verify(name), { code }, name);
   await assert.rejects(verify("ok", await mint("unknown")), { code: "ERR_JWKS_NO_MATCHING_KEY" });

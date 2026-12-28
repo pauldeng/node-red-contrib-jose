@@ -10,7 +10,7 @@ jobs:
     name: unit, contracts, runtime (Node ${{ matrix.node }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    strategy: { fail-fast: false, matrix: { node: ["24.0", "24", "26"] } } # Contract requires the floor line, not just the floating major.
+    strategy: { fail-fast: false, matrix: { node: ["24.0", "24", "26"] } } # 24.0 is the lowest supported line; the floating major does not test it.
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v6

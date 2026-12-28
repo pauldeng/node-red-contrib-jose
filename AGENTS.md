@@ -1,6 +1,6 @@
 # Agent guide
 
-Design, contracts and milestones live in `PLAN.md` and `planning/` (untracked, never packed). Read `PLAN.md` first, then the CONTRACT section owning the surface you touch. Runtime/editor type names, persisted fields, message shapes and error codes are public contracts.
+Runtime/editor type names, persisted fields, message shapes and error codes are public contracts.
 
 ## Commands
 

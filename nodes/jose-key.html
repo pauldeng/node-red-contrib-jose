@@ -293,7 +293,7 @@
 
   jose selects the key by `kid`. An unknown `kid` can trigger a refetch once the 30-second cooldown since the last successful fetch ends; during cooldown it is rejected without another request. Expired caches refresh on use. Removed keys can remain accepted until refresh; changing the key configuration or a full deploy creates a fresh cache. Redeploying only a consumer keeps the shared cache. A pending fetch may continue until completion or timeout after a consumer closes, but that consumer ignores the late result.
 
-  Transport failures, non-200 responses and unparsable bodies are `JWKS_FETCH`. A stall before response headers is `ERR_JWKS_TIMEOUT`; a stalled body after 200 headers is `JWKS_FETCH`. Invalid sets or unusable matching key material are `ERR_JWKS_INVALID`; these faults always reach Catch. There is no package-enforced response byte or key-count limit, and a timeout does not bound memory use.
+  Transport failures, non-200 responses and unparsable bodies are `JWKS_FETCH`. A request that takes longer than _Timeout_ is `ERR_JWKS_TIMEOUT`, also when the response body stalls. Invalid sets or unusable matching key material are `ERR_JWKS_INVALID`; these faults always reach Catch. There is no package-enforced response byte or key-count limit, and a timeout does not bound memory use.
 
   ### References
 
