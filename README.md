@@ -66,13 +66,13 @@ Read [SECURITY.md](https://github.com/pauldeng/node-red-contrib-jose/blob/main/S
 
 ## Performance
 
-One Node-RED process signs and verifies about 5500 messages each second. Each message makes one token and checks it:
+One Node-RED process signs and verifies 5500 to 7700 messages each second. Each message makes one token and checks it:
 
 | Flow                               | Throughput | Median time | 95th percentile |
 | ---------------------------------- | ---------: | ----------: | --------------: |
-| `jose sign` → `jose verify`, HS256 |     5554/s |     1.71 ms |         2.35 ms |
-| `jose sign` → `jose verify`, RS256 |     5656/s |     1.70 ms |         2.51 ms |
-| `jose encrypt` → `jose decrypt`    |     4412/s |     2.14 ms |         2.93 ms |
+| `jose sign` → `jose verify`, HS256 |     7720/s |     1.23 ms |         1.90 ms |
+| `jose sign` → `jose verify`, RS256 |     5596/s |     1.72 ms |         2.56 ms |
+| `jose encrypt` → `jose decrypt`    |     5243/s |     1.79 ms |         2.59 ms |
 
 The code of this package uses 4 to 7 % of the busy CPU time. The remainder is jose, Node.js and Node-RED. After garbage collection, the heap was about 42 MiB, with no growth during the run.
 
