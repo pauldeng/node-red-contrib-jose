@@ -262,32 +262,108 @@
 
 <!-- prettier-ignore -->
 <script type="text/markdown" data-help-name="jose-key">
-Holds one key for the jose nodes: a shared secret, a PEM key or certificate, a JSON Web Key, or a JSON Web Key Set, used either for signing or for encryption.
+Holds a key or a key set for the jose nodes, for signing or for encryption.
 
-### Details
+Shortest use: paste a base64 **Secret** (`openssl rand -base64 32`), and select this key in a jose node.
 
-Key material is stored in Node-RED credentials, never in the exported flow. Once saved, the editor shows `__PWRD__` instead of the stored value; paste new material to replace it or clear the field to remove it. A credential may also be a whole-value environment reference such as `${JWT_SECRET}`.
+### Signing or encryption
 
-Each key configuration serves exactly one family, signing or encryption. Single-key sources bind one algorithm; JWKS sources bind an explicit asymmetric algorithm allowlist. `auto` picks it from the material: a shared secret gives `HS256` for signing and `dir` for encryption. Operation nodes inherit this policy; token headers cannot widen it.
+**Use for** sets one purpose for the key:
 
-A shared secret is decoded strictly with the selected encoding (`base64` by default, as produced by `openssl rand -base64 32`). It must be at least 32 bytes for `HS256`, 48 for `HS384`, 64 for `HS512`, and exactly 32 bytes (`A256GCM`) or 64 bytes (`A256CBC-HS512`) for encryption. Length is checked, randomness is up to you.
+- _Signing (JWS)_: claims stay readable, and the signature shows that they did not change.
+- _Encryption (JWE)_: claims are hidden.
 
-A PEM key may be a private key (PKCS#8, PKCS#1 or SEC1, optionally encrypted with the _Passphrase_), a public key (SPKI or PKCS#1) or an X.509 certificate, whose public key is extracted without any chain validation. A private key serves both directions of its family; a public key or certificate can only verify or encrypt. RSA keys need at least 2048 bits; supported curves are P-256, P-384, P-521, Ed25519 (signing) and X25519 (encryption). `auto` picks `RS256`, `ES256`/`ES384`/`ES512`, `Ed25519`, `RSA-OAEP-256` or `ECDH-ES+A256KW` from the key type.
+Example: select _Signing (JWS)_ for an API access token that the client can read. [Guide](https://www.rfc-editor.org/rfc/rfc7519#section-3)
 
-A JSON Web Key retains its metadata when passed to jose, so its `alg`, `use` and `key_ops` members are enforced: a declared `alg` becomes the bound algorithm, `use` must match the family, and a private key whose `key_ops` exclude the public operation cannot verify or encrypt. Private and public copies narrow `key_ops` to their respective operations without adding permissions. For RSA-OAEP, encryption requires both `encrypt` and `wrapKey`, and decryption both `decrypt` and `unwrapKey`, when `key_ops` is present. For ECDH, `deriveBits` permits deriving a public copy with no WebCrypto usages. An `oct` key follows the shared-secret rules; for encryption its `alg` names the content encryption (`A256GCM` or `A256CBC-HS512`).
+### Stored material
 
-A pasted JSON Web Key Set verifies signatures only. Members must be public asymmetric keys, at most 100, and _Algorithms_ must list the accepted JWS algorithms; with more than one algorithm every member must declare its own `alg`. The token `kid` selects the key.
+- Node-RED keeps it in credentials, not in the flow export.
+- A saved value shows as `__PWRD__`. Paste to replace it. Clear the field to remove it.
+- A value can be a full environment reference, such as `${JWT_SECRET}`.
 
-When the material cannot be used, the configuration logs a warning at deploy time, dependent nodes show `key error`, and every message they receive fails with `KEY_UNUSABLE`.
+### Algorithm
 
-A remote JSON Web Key Set verifies signatures only. It is fetched lazily from _JWKS URL_ over `https` and cached for _Cache_ seconds (600 by default); the network timeout is _Timeout_ seconds (5 by default). Plain `http` is accepted only for `127.0.0.1`, `[::1]` or `localhost` when _Loopback_ is ticked, for local testing, and logs a warning at deploy. _Algorithms_ must list accepted asymmetric JWS algorithms. With several algorithms, keys without their own `alg` are ineligible.
+One key binds one **Algorithm**. A token with another algorithm is rejected.
 
-jose selects the key by `kid`. An unknown `kid` can trigger a refetch once the 30-second cooldown since the last successful fetch ends; during cooldown it is rejected without another request. Expired caches refresh on use. Removed keys can remain accepted until refresh; changing the key configuration or a full deploy creates a fresh cache. Redeploying only a consumer keeps the shared cache. A pending fetch may continue until completion or timeout after a consumer closes, but that consumer ignores the late result.
+_auto (from the key)_ picks:
 
-Transport failures, non-200 responses and unparsable bodies are `JWKS_FETCH`. A request that takes longer than _Timeout_ is `ERR_JWKS_TIMEOUT`, also when the response body stalls. Invalid sets or unusable matching key material are `ERR_JWKS_INVALID`; these faults always reach Catch. There is no package-enforced response byte or key-count limit, and a timeout does not bound memory use.
+| Key            | Algorithm                   |
+| -------------- | --------------------------- |
+| Shared secret  | `HS256` or `dir`            |
+| RSA            | `RS256` or `RSA-OAEP-256`   |
+| P-256          | `ES256` or `ECDH-ES+A256KW` |
+| P-384, P-521   | `ES384`, `ES512` or `ECDH-ES+A256KW` |
+| Ed25519        | `Ed25519`                   |
+| X25519         | `ECDH-ES+A256KW`            |
+
+A JWK with `alg` uses that algorithm.
+
+### Shared secret
+
+**Encoding** is _base64_ by default. The decode is strict.
+
+| Algorithm | Secret length  |
+| --------- | -------------- |
+| `HS256`   | 32 bytes or more |
+| `HS384`   | 48 bytes or more |
+| `HS512`   | 64 bytes or more |
+| `dir`     | 32 bytes (`A256GCM`) or 64 bytes (`A256CBC-HS512`) |
+
+The node checks the length, not the randomness.
+
+### PEM key or certificate
+
+- Private keys: PKCS#8, PKCS#1 or SEC1, with **Passphrase** if encrypted.
+- Public keys: SPKI or PKCS#1.
+- X.509 certificate: the node takes the public key and does not check the certificate chain.
+- RSA needs 2048 bits or more. Curves: P-256, P-384, P-521, Ed25519, X25519.
+
+A private key can do both operations. A public key or certificate can only verify or encrypt.
+
+### JSON Web Key and key_ops
+
+jose enforces `alg`, `use` and `key_ops` of the key. `use` must agree with **Use for**.
+
+`key_ops` lists what the key may do. Example: a private key with `"key_ops": ["sign"]` can sign, but cannot verify. [Guide](https://www.rfc-editor.org/rfc/rfc7517#section-4.3)
+
+- If `key_ops` is present, RSA-OAEP encryption needs `encrypt` and `wrapKey`. Decryption needs `decrypt` and `unwrapKey`.
+- If `key_ops` is present on a private ECDH key, `deriveBits` permits encryption too.
+- An `oct` key obeys the shared secret rules. For encryption, its `alg` is `A256GCM` or `A256CBC-HS512`.
+
+### Key sets and Algorithms
+
+A key set can only verify signatures. It needs **Algorithms**: the signing algorithms that you accept, for example `RS256, ES256`. [Guide](https://www.rfc-editor.org/rfc/rfc7518#section-3.1)
+
+The `kid` of the token selects the key in the set.
+
+A pasted set holds up to 100 public keys. With more than one algorithm, each key needs its own `alg`.
+
+### Remote key set
+
+| Field         | Meaning                                                  |
+| ------------- | -------------------------------------------------------- |
+| **JWKS URL**  | An `https` address, without user name or fragment.       |
+| **Loopback**  | Permits `http` on `127.0.0.1`, `[::1]` or `localhost`, for tests only. |
+| **Cache**     | Seconds to keep the keys. Default 600.                   |
+| **Timeout**   | Seconds to wait for the response. Default 5.             |
+
+- With more than one algorithm, the node ignores keys without `alg`.
+- The node fetches the set on first use and after **Cache** ends.
+- While the cache is fresh, an unknown `kid` causes a new fetch, but not within 30 seconds of the last successful fetch.
+- A removed key can stay accepted until the next fetch.
+- A change of this configuration or a full deploy clears the cache. A redeploy of other nodes keeps it.
+- The package does not limit the size of the response. The timeout does not limit memory.
+
+### Errors
+
+If the node cannot load the key at deploy, it logs a warning. Nodes that use the key show `key error` and fail with `KEY_UNUSABLE`.
+
+A key that does not fit the operation also gives `KEY_UNUSABLE`, when a message arrives. Example: a public key in `jose sign`.
+
+For key set errors, see the [troubleshooting guide](https://github.com/pauldeng/node-red-contrib-jose/blob/main/docs/TROUBLESHOOTING.md).
 
 ### References
 
-- [RFC 7518 section 3.2](https://www.rfc-editor.org/rfc/rfc7518#section-3.2) - minimum HMAC key sizes
-- [RFC 8725 JWT Best Current Practices](https://www.rfc-editor.org/rfc/rfc8725) - algorithm and key policy
+- [RFC 7518 section 3.2](https://www.rfc-editor.org/rfc/rfc7518#section-3.2): minimum HMAC key sizes
+- [RFC 8725](https://www.rfc-editor.org/rfc/rfc8725): algorithm and key policy
 </script>

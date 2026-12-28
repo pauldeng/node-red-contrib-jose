@@ -165,33 +165,55 @@
 
 <!-- prettier-ignore -->
 <script type="text/markdown" data-help-name="jose-sign">
-Signs a claims object into a compact JSON Web Token using the algorithm bound to the selected key.
+Signs a claims object into a JSON Web Token (JWS).
+
+Shortest use: select a signing **Key** and send an object in `msg.payload`. The token replaces it.
 
 ### Inputs
 
-: payload (object) : The claims to sign, by default. Any message, flow or global property, a JSON literal or a JSONata expression can be selected instead. It must be a plain JSON object.
+: payload (object) : The claims, a plain JSON object. **Claims** can read another source.
 
 ### Outputs
 
-: payload (string) : The signed token, by default. Another message property can be selected; the rest of the message is preserved.
+: payload (string) : The token. **Token to** can name another property.
 
-### Details
+### Signing is not encryption
 
-Output paths may start with `msg.`: `msg.result` and `result` name the same destination. Overlap and writability checks use that destination.
+Anyone with the token can read the claims. To hide them, use `jose encrypt`. A signature does not show who asked for the token, so check that the flow may create these claims.
 
-The key configuration decides the algorithm (`HS256` for a shared secret unless set otherwise); the token header carries `alg` and, unless _Token type_ is blank, `typ` (`JWT` by default).
+### Expiry
 
-_Issuer_, _Subject_, _Audience_ and _JWT ID_ set the matching registered claims when filled: a literal, a message, flow, global or environment value, a JSON array for several audiences, or a random UUID for the JWT ID. A blank literal keeps whatever the claims already carry; a dynamic value that is missing or not a string fails with `INVALID_INPUT`. _Key ID_ sets the `kid` header and defaults to the key's own `kid` when the key is a JSON Web Key.
+| **Expiry**                          | `exp`                                |
+| ----------------------------------- | ------------------------------------ |
+| _expires after a number of seconds_ | Now plus **Lifetime** (default 3600) |
+| _expires at a Unix time_            | **Expires at**, in seconds           |
+| _keep the exp claim as given_       | Unchanged                            |
+| _no expiry_                         | Removed                              |
 
-Expiry has four modes. _Expires after_ sets `exp` to now plus a number of seconds (default 3600). _Expires at_ sets an absolute Unix time in seconds. _Keep claim exp_ leaves whatever `exp` the claims already carry. _No expiry_ removes `exp`. _Not before_ works the same way for `nbf` and keeps the incoming claim by default. _Issued at_ sets `iat` to now unless unticked, in which case an incoming `iat` is kept. Active modes override the matching claim in the input; the input object itself is never modified.
+### Not before
 
-Failures are reported through `done(error)`, so a Catch node receives them with `msg.error.code`: `NO_KEY_CONFIG`, `KEY_UNUSABLE`, `INVALID_CLAIMS`, `INVALID_INPUT`, `OUTPUT_INVALID`, `NODE_CLOSING`.
+**Not before** sets `nbf`, when the token becomes valid. Example: _now plus an offset in seconds_ with **Offset** 60 delays it one minute. [Guide](https://github.com/panva/jose/blob/v6.3.1/docs/jwt/sign/classes/SignJWT.md#setnotbefore)
 
-> [!WARNING]
-> Signing proves who issued the token, not who asked for it. Check that the flow feeding this node is allowed to mint those claims. Signed claims are readable by anyone holding the token; use encryption for confidentiality.
+The default keeps the claim. You can also set **Valid from** or remove it. **Issued at** sets `iat` to now. If you clear it, an incoming `iat` stays.
+
+### Claims from the dialog
+
+**Issuer**, **Subject**, **Audience** and **JWT ID** set `iss`, `sub`, `aud` and `jti`. **Audience** also accepts a JSON array, and **JWT ID** can make a random UUID. A blank field keeps the incoming claim. A missing or wrong dynamic value gives `INVALID_INPUT`. Your input object does not change.
+
+### Key ID (kid)
+
+**Key ID** sets the `kid` header, so that a verifier with a key set can select the key. Example: `key-2`. If blank, the node uses the `kid` of the JSON Web Key. [Guide](https://www.rfc-editor.org/rfc/rfc7515#section-4.1.4)
+
+### Token type
+
+**Token type (typ)** is `JWT` by default. Blank omits `typ`.
+
+### Errors
+
+A Catch node gets `msg.error.code`. See the [troubleshooting guide](https://github.com/pauldeng/node-red-contrib-jose/blob/main/docs/TROUBLESHOOTING.md).
 
 ### References
 
-- [RFC 7519 JSON Web Token](https://www.rfc-editor.org/rfc/rfc7519) - registered claims and time semantics
-- [RFC 8725 JWT Best Current Practices](https://www.rfc-editor.org/rfc/rfc8725) - issuing tokens safely
+- [RFC 7519](https://www.rfc-editor.org/rfc/rfc7519): token claims
+- [RFC 8725](https://www.rfc-editor.org/rfc/rfc8725): safe token use
 </script>

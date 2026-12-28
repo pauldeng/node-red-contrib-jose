@@ -122,36 +122,44 @@
 
 <!-- prettier-ignore -->
 <script type="text/markdown" data-help-name="jose-decrypt">
-Decrypts a compact JSON Web Encryption token with the selected key and its bound algorithm, validates the claims, then outputs them.
+Decrypts an encrypted JSON Web Token (compact JWE), checks its claims and outputs them.
+
+Shortest use: select an encryption **Key** and send the token in `msg.payload`. The claims replace it.
 
 ### Inputs
 
-: payload (string) : The five-part compact JWE, by default. Any message, flow or global property or a JSONata expression can be selected. A leading `Bearer` scheme is removed only when _Bearer_ is ticked (off by default).
+: payload (string) : The token, at most 1 MiB. **Token from** can read another source. Select **Bearer** to remove a leading `Bearer`. The default is off.
 
 ### Outputs
 
 1. Decrypted
-   : payload (object) : The decrypted and validated claims, by default; another message property can be selected.
+: payload (object) : The claims. **Claims to** can name another property.
+
 2. Rejected
-   : error (object) : `{ code, message, claim, reason }` when _On rejection_ sends rejected tokens here instead of throwing.
+: error (object) : `{ code, message, claim?, reason? }`, for a rejected token.
 
-### Details
+### Claim checks
 
-Output paths may start with `msg.`: `msg.result` and `result` name the same destination. Overlap and writability checks use that destination.
+The fields work as in `jose verify`:
 
-Only the key-management algorithm bound to the key configuration and its content encryption are accepted: `A256CBC-HS512` for a 64-byte shared secret, `A256GCM` for every other key. _Token type_, _Required claims_, _Issuer_, _Audience_, _Subject_, _Tolerance_, _Max age_ and _Header to_ work exactly as in `jose-verify`.
+- **Issuer**, **Audience**, **Subject** and **Required claims** (default `exp`) check the claims.
+- **Token type (typ)** must agree with the `typ` header (default `JWT`). Blank turns this check off.
+- **Tolerance** permits a clock difference. Example: with 5, a token that expired 3 seconds ago passes. [Guide](https://github.com/panva/jose/blob/v6.3.1/docs/types/interfaces/JWTClaimVerificationOptions.md#clocktolerance)
+- **Max age** limits the seconds since `iat`, which the token then needs. Example: 300 rejects a token issued 6 minutes ago. [Guide](https://github.com/panva/jose/blob/v6.3.1/docs/types/interfaces/JWTClaimVerificationOptions.md#maxtokenage)
 
-_Audience_ lists acceptable recipients, separated by commas. At least one must match the token’s `aud` claim. Blank disables this check; message properties cannot override it.
+### Header to
 
-Token rejections (`NO_TOKEN`, `INPUT_TOO_LARGE`, `ERR_JWE_INVALID`, `ERR_JWE_DECRYPTION_FAILED`, `ERR_JWT_EXPIRED`, `ERR_JWT_CLAIM_VALIDATION_FAILED`, `ERR_JOSE_ALG_NOT_ALLOWED` and the other codes in the troubleshooting guide) either throw to a Catch node or, with _On rejection_ set to the second output, leave with `msg.error` set. Configuration and key failures always throw. A failed validation never reveals the decrypted claims: errors carry only the code, the claim name and the reason.
+**Header to** stores the token header in a second property, apart from **Claims to**.
 
-> [!WARNING]
-> With a shared secret, any holder can create encrypted tokens. Public-key encryption does not authenticate the sender. Verify a signature when issuer authentication is required.
+### Rejected tokens
 
-Subject matching preserves whitespace. Maximum age is a positive whole number of seconds; blank disables it. Output paths must also be separate when message properties share the same object.
+**On rejection** selects a Catch node (default) or the second output. Key and configuration errors always go to a Catch node. See the [troubleshooting guide](https://github.com/pauldeng/node-red-contrib-jose/blob/main/docs/TROUBLESHOOTING.md).
+
+### Security
+
+Decryption does not show who sent the token. If you must know the issuer, require a signature.
 
 ### References
 
-- [RFC 7516 JSON Web Encryption](https://www.rfc-editor.org/rfc/rfc7516) - compact serialization
-- [RFC 7519 JSON Web Token](https://www.rfc-editor.org/rfc/rfc7519) - claims validation
+- [RFC 7516](https://www.rfc-editor.org/rfc/rfc7516): encrypted tokens
 </script>
