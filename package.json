@@ -38,6 +38,7 @@
   "files": [
     "nodes/",
     "lib/",
+    "resources/",
     "examples/",
     "README.md",
     "CHANGELOG.md",
@@ -51,7 +52,7 @@
     "test:e2e:ci": "playwright test --grep-invert @local",
     "test:all": "node --test --test-concurrency=3 \"test/**/*.test.js\" && playwright test --workers=4",
     "test:full": "npm run check && npm run lint && npm run format:check && c8 --lines 99 --functions 100 --branches 92 npm run test:all",
-    "check": "node scripts/check-package.mjs && node scripts/check-editor-contract.mjs && node scripts/check-async-style.mjs nodes lib test scripts",
+    "check": "node scripts/check-package.mjs && node scripts/check-editor-contract.mjs && node scripts/check-async-style.mjs nodes lib resources test scripts",
     "lint": "eslint .",
     "format": "prettier --write --ignore-path .gitignore --ignore-path .prettierignore --ignore-path .git/info/exclude .",
     "format:check": "prettier --check --ignore-path .gitignore --ignore-path .prettierignore --ignore-path .git/info/exclude .",

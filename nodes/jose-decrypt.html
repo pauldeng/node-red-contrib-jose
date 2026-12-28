@@ -1,3 +1,4 @@
+<script src="resources/@pauldeng/node-red-contrib-jose/jose-editor.js"></script>
 <script type="text/javascript">
   RED.nodes.registerType("jose-decrypt", {
     category: "jose",
@@ -10,91 +11,20 @@
     paletteLabel: "jose decrypt",
     defaults: {
       name: { value: "" },
-      key: { value: "", type: "jose-key" },
-      tokenFrom: { value: "payload", required: true },
+      key: { value: "", type: "jose-key", label: "Key" },
+      tokenFrom: { value: "payload", required: true, label: "Token from" },
       tokenFromType: { value: "msg" },
       stripBearer: { value: false },
       typ: { value: "JWT" },
       requiredClaims: { value: "exp" },
-      audience: {
-        value: "",
-        validate: function (v) {
-          return (
-            v === undefined ||
-            (typeof v === "string" && (v.trim() === "" || v.split(",").some((part) => part.trim() !== "")))
-          );
-        },
-      },
-      claimsTo: {
-        value: "payload",
-        required: true,
-        validate: function (v) {
-          return (
-            typeof v === "string" &&
-            /^[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)*$/.test(v) &&
-            !v.split(".").includes("__proto__")
-          );
-        },
-      },
+      audience: { value: "", validate: JoseEditor.list },
+      claimsTo: { value: "payload", validate: JoseEditor.outputPath },
       claimsToType: { value: "msg" },
-      issuer: {
-        value: "",
-        validate: function (v) {
-          return (
-            v === undefined ||
-            (typeof v === "string" && (v.trim() === "" || v.split(",").some((part) => part.trim() !== "")))
-          );
-        },
-      },
+      issuer: { value: "", validate: JoseEditor.list },
       subject: { value: "" },
-      clockTolerance: {
-        value: 0,
-        validate: function (v) {
-          return (
-            v === undefined ||
-            v === "" ||
-            ((typeof v === "string" || typeof v === "number") &&
-              String(v).trim() !== "" &&
-              Number.isSafeInteger(Number(v)) &&
-              Number(v) >= 0 &&
-              Number(v) <= 300)
-          );
-        },
-      },
-      maxTokenAge: {
-        value: "",
-        validate: function (v) {
-          return (
-            v === undefined ||
-            v === "" ||
-            ((typeof v === "string" || typeof v === "number") &&
-              String(v).trim() !== "" &&
-              Number.isSafeInteger(Number(v)) &&
-              Number(v) >= 1 &&
-              Number(v) <= Number.MAX_SAFE_INTEGER)
-          );
-        },
-      },
-      headerTo: {
-        value: "",
-        validate: function (v) {
-          if (v === undefined || v === "") return true;
-          if (
-            typeof v !== "string" ||
-            !/^[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)*$/.test(v) ||
-            v.split(".").includes("__proto__")
-          )
-            return false;
-          const input = $("#node-input-claimsTo");
-          const claimsTo = input.length ? input.val() : this.claimsTo === undefined ? "payload" : this.claimsTo;
-          if (typeof claimsTo !== "string") return false;
-          const a = claimsTo.replace(/^msg\./, "").split("."),
-            b = v.replace(/^msg\./, "").split(".");
-          const n = Math.min(a.length, b.length);
-          for (let i = 0; i < n; i++) if (a[i] !== b[i]) return true;
-          return false;
-        },
-      },
+      clockTolerance: { value: 0, validate: JoseEditor.clockTolerance },
+      maxTokenAge: { value: "", validate: JoseEditor.maxTokenAge },
+      headerTo: { value: "", validate: JoseEditor.headerTo },
       headerToType: { value: "msg" },
       failureMode: { value: "catch" },
     },
@@ -102,136 +32,126 @@
       return this.name || "jose decrypt";
     },
     oneditprepare: function () {
-      // Imported nodes may omit optional fields: show the runtime defaults instead of blank controls.
-      const defaults = { typ: "JWT", requiredClaims: "exp", clockTolerance: 0, failureMode: "catch" };
-      for (const [name, value] of Object.entries(defaults))
-        if (this[name] === undefined) $(`#node-input-${name}`).val(value);
-      if (this.stripBearer === undefined) $("#node-input-stripBearer").prop("checked", false);
-      $("#node-input-tokenFrom").typedInput({
-        default: "msg",
-        typeField: "#node-input-tokenFromType",
-        types: ["msg", "flow", "global", "jsonata"],
-      });
-      $("#node-input-claimsTo").typedInput({ default: "msg", typeField: "#node-input-claimsToType", types: ["msg"] });
-      $("#node-input-headerTo").typedInput({ default: "msg", typeField: "#node-input-headerToType", types: ["msg"] });
+      JoseEditor.prepareConsumer(this);
     },
   });
 </script>
 
 <script type="text/html" data-template-name="jose-decrypt">
   <div class="jose-dialog">
-    <div class="form-row">
-      <label for="node-input-key"><i class="fa fa-key"></i> Key</label>
-      <input type="text" id="node-input-key" />
+    <div style="margin-bottom: 12px">
+      <ul id="jose-tabs"></ul>
     </div>
-    <div class="form-row">
-      <label for="node-input-tokenFrom"><i class="fa fa-sign-in"></i> Token from</label>
-      <input type="text" id="node-input-tokenFrom" />
-      <input type="hidden" id="node-input-tokenFromType" />
-    </div>
-    <div class="form-row">
-      <label for="node-input-stripBearer"><i class="fa fa-scissors"></i> Bearer</label>
-      <input type="checkbox" id="node-input-stripBearer" style="width: auto; vertical-align: top" />
-      <span>strip a leading <code>Bearer</code></span>
-    </div>
-    <div class="form-row">
-      <label for="node-input-typ"><i class="fa fa-tag"></i> Type</label>
-      <input type="text" id="node-input-typ" placeholder="JWT" style="width: 70%" />
-    </div>
-    <div class="form-row">
-      <label for="node-input-requiredClaims"><i class="fa fa-check"></i> Required</label>
-      <input type="text" id="node-input-requiredClaims" placeholder="exp" style="width: 70%" />
-    </div>
-    <div class="form-row">
-      <label for="node-input-audience"><i class="fa fa-users"></i> Audience</label>
-      <input type="text" id="node-input-audience" placeholder="Optional recipient list" style="width: 70%" />
-    </div>
-    <div class="form-row">
-      <label for="node-input-issuer"><i class="fa fa-building-o"></i> Issuer</label>
-      <input type="text" id="node-input-issuer" placeholder="Optional accepted issuer list" style="width: 70%" />
-    </div>
-    <div class="form-row">
-      <label for="node-input-subject"><i class="fa fa-user-o"></i> Subject</label>
-      <input type="text" id="node-input-subject" placeholder="Optional required subject" style="width: 70%" />
-    </div>
-    <div class="form-row">
-      <label for="node-input-clockTolerance"><i class="fa fa-clock-o"></i> Tolerance</label>
-      <input
-        type="number"
-        id="node-input-clockTolerance"
-        min="0"
-        max="300"
-        step="1"
-        placeholder="0"
-        style="width: 70%"
-      />
-    </div>
-    <div class="form-row">
-      <label for="node-input-maxTokenAge"><i class="fa fa-hourglass-end"></i> Max age</label>
-      <input
-        type="number"
-        id="node-input-maxTokenAge"
-        min="1"
-        step="1"
-        placeholder="seconds since iat, blank for no limit"
-        style="width: 70%"
-      />
-    </div>
-    <div class="form-row">
-      <label for="node-input-claimsTo"><i class="fa fa-sign-out"></i> Claims to</label>
-      <input type="text" id="node-input-claimsTo" />
-      <input type="hidden" id="node-input-claimsToType" />
-    </div>
-    <div class="form-row">
-      <label for="node-input-headerTo"><i class="fa fa-list-alt"></i> Header to</label>
-      <input type="text" id="node-input-headerTo" placeholder="optional" />
-      <input type="hidden" id="node-input-headerToType" />
-    </div>
-    <div class="form-row">
-      <label for="node-input-failureMode"><i class="fa fa-random"></i> On rejection</label>
-      <select id="node-input-failureMode" style="width: 70%">
-        <option value="catch">throw an error (Catch node)</option>
-        <option value="output">send to the second output</option>
-      </select>
-    </div>
-    <div class="form-row">
-      <label for="node-input-name"><i class="fa fa-tag"></i> Name</label>
-      <input type="text" id="node-input-name" placeholder="Name" />
+    <div id="jose-tabs-content">
+      <div id="jose-tab-general">
+        <div class="form-row">
+          <label for="node-input-key"><i class="fa fa-key"></i> Key</label>
+          <input type="text" id="node-input-key" />
+        </div>
+        <div class="form-row">
+          <label for="node-input-tokenFrom"><i class="fa fa-sign-in"></i> Token from</label>
+          <input type="text" id="node-input-tokenFrom" />
+          <input type="hidden" id="node-input-tokenFromType" />
+        </div>
+        <div class="form-row">
+          <label for="node-input-issuer"><i class="fa fa-building-o"></i> Issuer</label>
+          <input type="text" id="node-input-issuer" placeholder="any (comma-separated list)" />
+        </div>
+        <div class="form-row">
+          <label for="node-input-audience"><i class="fa fa-users"></i> Audience</label>
+          <input type="text" id="node-input-audience" placeholder="any (comma-separated list)" />
+        </div>
+        <div class="form-row">
+          <label for="node-input-claimsTo"><i class="fa fa-sign-out"></i> Claims to</label>
+          <input type="text" id="node-input-claimsTo" />
+          <input type="hidden" id="node-input-claimsToType" />
+        </div>
+        <div class="form-row">
+          <label for="node-input-failureMode"><i class="fa fa-random"></i> On rejection</label>
+          <select id="node-input-failureMode">
+            <option value="catch">throw an error (Catch node)</option>
+            <option value="output">send to the second output</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label for="node-input-name"><i class="fa fa-tag"></i> Name</label>
+          <input type="text" id="node-input-name" placeholder="Name" />
+        </div>
+      </div>
+      <div id="jose-tab-advanced" style="display: none">
+        <div class="form-row">
+          <label for="node-input-stripBearer"><i class="fa fa-scissors"></i> Bearer</label>
+          <input type="checkbox" id="node-input-stripBearer" style="width: auto; vertical-align: top" />
+          <span>strip a leading <code>Bearer</code></span>
+        </div>
+        <div class="form-row">
+          <label for="node-input-typ"><i class="fa fa-file-o"></i> Token type (typ)</label>
+          <input type="text" id="node-input-typ" placeholder="JWT" />
+        </div>
+        <div class="form-row">
+          <label for="node-input-requiredClaims"><i class="fa fa-check"></i> Required claims</label>
+          <input type="text" id="node-input-requiredClaims" placeholder="none" />
+        </div>
+        <div class="form-row">
+          <label for="node-input-subject"><i class="fa fa-user-o"></i> Subject</label>
+          <input type="text" id="node-input-subject" placeholder="any" />
+        </div>
+        <div class="form-row">
+          <label for="node-input-clockTolerance"><i class="fa fa-clock-o"></i> Tolerance</label>
+          <div class="jose-unit">
+            <input type="number" id="node-input-clockTolerance" min="0" max="300" step="1" placeholder="0" />
+            <span>seconds (0–300)</span>
+          </div>
+        </div>
+        <div class="form-row">
+          <label for="node-input-maxTokenAge"><i class="fa fa-hourglass-end"></i> Max age</label>
+          <div class="jose-unit">
+            <input type="number" id="node-input-maxTokenAge" min="1" step="1" placeholder="no limit" />
+            <span>seconds since iat</span>
+          </div>
+        </div>
+        <div class="form-row">
+          <label for="node-input-headerTo"><i class="fa fa-list-alt"></i> Header to</label>
+          <input type="text" id="node-input-headerTo" placeholder="optional" />
+          <input type="hidden" id="node-input-headerToType" />
+        </div>
+      </div>
     </div>
   </div>
 </script>
 
+<!-- prettier-ignore -->
 <script type="text/markdown" data-help-name="jose-decrypt">
-  Decrypts a compact JSON Web Encryption token with the selected key and its bound algorithm, validates the claims, then outputs them.
+Decrypts a compact JSON Web Encryption token with the selected key and its bound algorithm, validates the claims, then outputs them.
 
-  ### Inputs
+### Inputs
 
-  : payload (string) : The five-part compact JWE, by default. Any message, flow or global property or a JSONata expression can be selected. A leading `Bearer` scheme is removed only when _Bearer_ is ticked (off by default).
+: payload (string) : The five-part compact JWE, by default. Any message, flow or global property or a JSONata expression can be selected. A leading `Bearer` scheme is removed only when _Bearer_ is ticked (off by default).
 
-  ### Outputs
+### Outputs
 
-  1. Decrypted
-     : payload (object) : The decrypted and validated claims, by default; another message property can be selected.
-  2. Rejected
-     : error (object) : `{ code, message, claim, reason }` when _On rejection_ sends rejected tokens here instead of throwing.
+1. Decrypted
+   : payload (object) : The decrypted and validated claims, by default; another message property can be selected.
+2. Rejected
+   : error (object) : `{ code, message, claim, reason }` when _On rejection_ sends rejected tokens here instead of throwing.
 
-  ### Details
+### Details
 
-  Output paths may start with `msg.`: `msg.result` and `result` name the same destination. Overlap and writability checks use that destination.
+Output paths may start with `msg.`: `msg.result` and `result` name the same destination. Overlap and writability checks use that destination.
 
-  Only the key-management algorithm bound to the key configuration and the `A256GCM` content encryption are accepted. _Type_, _Required_, _Issuer_, _Audience_, _Subject_, _Tolerance_, _Max age_ and _Header to_ work exactly as in `jose-verify`.
+Only the key-management algorithm bound to the key configuration and its content encryption are accepted: `A256CBC-HS512` for a 64-byte shared secret, `A256GCM` for every other key. _Token type_, _Required claims_, _Issuer_, _Audience_, _Subject_, _Tolerance_, _Max age_ and _Header to_ work exactly as in `jose-verify`.
 
-  _Audience_ lists acceptable recipients, separated by commas. At least one must match the token’s `aud` claim. Blank disables this check; message properties cannot override it.
+_Audience_ lists acceptable recipients, separated by commas. At least one must match the token’s `aud` claim. Blank disables this check; message properties cannot override it.
 
-  Token rejections (`NO_TOKEN`, `INPUT_TOO_LARGE`, `ERR_JWE_INVALID`, `ERR_JWE_DECRYPTION_FAILED`, `ERR_JWT_EXPIRED`, `ERR_JWT_CLAIM_VALIDATION_FAILED`, `ERR_JOSE_ALG_NOT_ALLOWED` and the other codes in the troubleshooting guide) either throw to a Catch node or, with _On rejection_ set to the second output, leave with `msg.error` set. Configuration and key failures always throw. A failed validation never reveals the decrypted claims: errors carry only the code, the claim name and the reason.
+Token rejections (`NO_TOKEN`, `INPUT_TOO_LARGE`, `ERR_JWE_INVALID`, `ERR_JWE_DECRYPTION_FAILED`, `ERR_JWT_EXPIRED`, `ERR_JWT_CLAIM_VALIDATION_FAILED`, `ERR_JOSE_ALG_NOT_ALLOWED` and the other codes in the troubleshooting guide) either throw to a Catch node or, with _On rejection_ set to the second output, leave with `msg.error` set. Configuration and key failures always throw. A failed validation never reveals the decrypted claims: errors carry only the code, the claim name and the reason.
 
-  > [!WARNING]
-  > With a shared secret, any holder can create encrypted tokens. Public-key encryption does not authenticate the sender. Verify a signature when issuer authentication is required.
+> [!WARNING]
+> With a shared secret, any holder can create encrypted tokens. Public-key encryption does not authenticate the sender. Verify a signature when issuer authentication is required.
 
-  Subject matching preserves whitespace. Maximum age is a positive whole number of seconds; blank disables it. Output paths must also be separate when message properties share the same object.
+Subject matching preserves whitespace. Maximum age is a positive whole number of seconds; blank disables it. Output paths must also be separate when message properties share the same object.
 
-  ### References
+### References
 
-  - [RFC 7516 JSON Web Encryption](https://www.rfc-editor.org/rfc/rfc7516) - compact serialization
-  - [RFC 7519 JSON Web Token](https://www.rfc-editor.org/rfc/rfc7519) - claims validation
+- [RFC 7516 JSON Web Encryption](https://www.rfc-editor.org/rfc/rfc7516) - compact serialization
+- [RFC 7519 JSON Web Token](https://www.rfc-editor.org/rfc/rfc7519) - claims validation
 </script>

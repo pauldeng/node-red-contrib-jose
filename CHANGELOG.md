@@ -12,12 +12,20 @@ All notable changes to this project are documented here. Format: Keep a Changelo
 
 - Direct encryption (`dir`) accepts a 64-byte secret and then uses `A256CBC-HS512`. A 32-byte secret still uses `A256GCM`.
 
+### Fixed
+
+- The dialogs show the runtime default for a property that an imported flow omits. Before, _Claims_, _Token to_, _Token from_ and _Claims to_ were blank, and _Done_ saved the blank value.
+- The key dialog marks _Encryption_ with a key set as invalid. Before, it accepted this choice and the key failed at deploy.
+- The node help shows its input and output lists correctly.
+
 ### Security
 
 - `jose-verify` and `jose-decrypt` with Bearer stripping no longer block Node-RED on a crafted value of many spaces and a line break. The check time grew with the square of the length. An HTTP `Authorization` header cannot carry such a value, but a message body can.
 
 ### Changed
 
+- The operation dialogs have a _General_ and an _Advanced_ tab. A dot marks a tab with an invalid field, and each invalid field gives the reason. The dialogs fit an 800x600 window.
+- Two labels are clearer: _Type_ is now _Token type (typ)_, and _Required_ is now _Required claims_. Saved flows do not change.
 - jose 6.2.12 is updated to 6.3.1.
 - The five examples use the public sample keys and claims of the jose project. They work after import and Deploy, with nothing to paste.
 - The release workflow publishes one packed file to npm and attaches the same `.tgz` and its `.sha256` to the GitHub Release.
