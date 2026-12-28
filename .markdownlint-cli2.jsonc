@@ -1,0 +1,10 @@
+// Markdown lint (npm run lint:md). The script passes the files, so ignored and private files stay out.
+{
+  "config": {
+    "default": true,
+    // Prettier owns line wrapping: prose stays one paragraph per line.
+    "MD013": false,
+    // CHANGELOG repeats "Added", "Changed", ... under each version.
+    "MD024": { "siblings_only": true },
+  },
+}

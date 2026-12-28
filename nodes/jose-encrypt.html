@@ -165,31 +165,38 @@
 
 <!-- prettier-ignore -->
 <script type="text/markdown" data-help-name="jose-encrypt">
-Encrypts a claims object into a compact JSON Web Encryption token (an encrypted JWT) using the algorithm bound to the selected key.
+Encrypts a claims object into an encrypted JSON Web Token (compact JWE).
+
+Shortest use: select an encryption **Key** and send an object in `msg.payload`. The token replaces it.
 
 ### Inputs
 
-: payload (object) : The claims to encrypt, by default. Any message, flow or global property, a JSON literal or a JSONata expression can be selected instead. It must be a plain JSON object.
+: payload (object) : The claims, a plain JSON object. **Claims** can read another source.
 
 ### Outputs
 
-: payload (string) : The five-part compact JWE, by default. Another message property can be selected; the rest of the message is preserved.
+: payload (string) : The token. **Token to** can name another property.
 
-### Details
+### Encryption is not signing
 
-Output paths may start with `msg.`: `msg.result` and `result` name the same destination. Overlap and writability checks use that destination.
+Encryption hides the claims, but does not show the issuer. For example, anyone with a public key can encrypt. If the issuer matters, you need a signature. [Guide](https://www.rfc-editor.org/rfc/rfc7519#section-11.2)
 
-The key configuration must use the _Encryption_ family. A shared secret gives direct encryption (`dir`): 32 bytes select `A256GCM` and 64 bytes select `A256CBC-HS512`. The token header carries `alg`, `enc` and, unless _Token type_ is blank, `typ` (`JWT` by default).
+### Times and names
 
-_Issuer_, _Subject_, _Audience_, _JWT ID_ and _Key ID_ work exactly as in `jose-sign`. Expiry, not-before and issued-at too: the active mode sets the claim, _keep_ leaves the incoming claim, _omit_ removes it, and the input object is never modified.
+The fields work as in `jose sign`:
 
-Failures are reported through `done(error)`, so a Catch node receives them with `msg.error.code`: `NO_KEY_CONFIG`, `KEY_UNUSABLE`, `INVALID_CLAIMS`, `INVALID_INPUT`, `OUTPUT_INVALID`, `NODE_CLOSING`.
+- **Expiry** sets `exp`, after 3600 seconds by default.
+- **Not before** sets `nbf`. Example: _now plus an offset in seconds_ with **Offset** 60 delays the token one minute. [Guide](https://github.com/panva/jose/blob/v6.3.1/docs/jwt/sign/classes/SignJWT.md#setnotbefore)
+- **Issued at** sets `iat` to now.
+- **Issuer**, **Subject**, **Audience** and **JWT ID** set `iss`, `sub`, `aud` and `jti`.
+- **Token type (typ)** is `JWT` by default. Blank omits `typ`.
+- **Key ID** names the key in the `kid` header, for example `key-2`. [Guide](https://www.rfc-editor.org/rfc/rfc7515#section-4.1.4)
 
-> [!WARNING]
-> Encryption hides the claims from anyone without the key, but it does not prove who produced the token: with a shared secret every holder can encrypt, and with a public key anyone can. Sign first when the recipient must know the issuer.
+### Errors
+
+A Catch node gets `msg.error.code`. See the [troubleshooting guide](https://github.com/pauldeng/node-red-contrib-jose/blob/main/docs/TROUBLESHOOTING.md).
 
 ### References
 
-- [RFC 7516 JSON Web Encryption](https://www.rfc-editor.org/rfc/rfc7516) - compact serialization
-- [RFC 7518 section 4 and 5](https://www.rfc-editor.org/rfc/rfc7518) - `dir`, `A256GCM` and `A256CBC-HS512`
+- [RFC 7516](https://www.rfc-editor.org/rfc/rfc7516): encrypted tokens
 </script>

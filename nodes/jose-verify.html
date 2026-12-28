@@ -122,36 +122,58 @@
 
 <!-- prettier-ignore -->
 <script type="text/markdown" data-help-name="jose-verify">
-Verifies a compact JSON Web Token against the selected key and its bound algorithm, then outputs the claims.
+Verifies a signed JSON Web Token (JWS) and outputs its claims.
+
+Shortest use: select a signing **Key** and send the token in `msg.payload`. The claims replace it.
 
 ### Inputs
 
-: payload (string) : The token, by default. Any message, flow or global property or a JSONata expression can be selected, for example `req.headers.authorization`. A leading `Bearer` scheme is removed when _Bearer_ is ticked.
+: payload (string) : The token, at most 1 MiB. **Token from** can read another source, for example `req.headers.authorization`. **Bearer** removes a leading `Bearer`. The default is on.
 
 ### Outputs
 
 1. Verified
-   : payload (object) : The validated claims, by default; another message property can be selected.
+: payload (object) : The claims. **Claims to** can name another property.
+
 2. Rejected
-   : error (object) : `{ code, message, claim, reason }` when _On rejection_ sends rejected tokens here instead of throwing.
+: error (object) : `{ code, message, claim?, reason? }`, for a rejected token.
 
-### Details
+### Rejected tokens
 
-Output paths may start with `msg.`: `msg.result` and `result` name the same destination. Overlap and writability checks use that destination.
+**On rejection** selects a Catch node (default) or the second output. Key and configuration errors always go to a Catch node. See the [troubleshooting guide](https://github.com/pauldeng/node-red-contrib-jose/blob/main/docs/TROUBLESHOOTING.md).
 
-Only the algorithms bound to the key configuration are accepted (one algorithm for a single key, the configured list for a JSON Web Key Set); a token with any other `alg` fails with `ERR_JOSE_ALG_NOT_ALLOWED`. The `typ` header must equal _Token type_ (`JWT` by default) unless _Token type_ is blank, which disables the check. _Required claims_ is a comma-separated list of claims that must be present, `exp` by default; clear it to accept tokens without an expiry. _Issuer_ and _Audience_ are comma-separated lists of accepted values; _Subject_ is one required value; blank disables each check. _Tolerance_ allows up to 300 seconds of clock skew on `exp`, `nbf` and `iat`; _Max age_ rejects tokens whose `iat` is older than the given seconds. _Header to_ optionally stores the protected header (`alg`, `typ`, `kid`) in another message property after validation succeeds.
+### Claim checks
 
-_Audience_ lists acceptable recipients, separated by commas. At least one must match the token’s `aud` claim. Blank disables this check; message properties cannot override it.
+Only the algorithms of the **Key** pass.
 
-Token rejections (`NO_TOKEN`, `INPUT_TOO_LARGE`, `ERR_JWT_EXPIRED`, `ERR_JWT_CLAIM_VALIDATION_FAILED`, `ERR_JWS_SIGNATURE_VERIFICATION_FAILED`, `ERR_JWS_INVALID`, `ERR_JOSE_ALG_NOT_ALLOWED` and the other codes listed in the troubleshooting guide) either throw to a Catch node or, with _On rejection_ set to the second output, leave with `msg.error` set. Configuration and key failures (`NO_KEY_CONFIG`, `KEY_UNUSABLE`, `INVALID_INPUT`, `OUTPUT_INVALID`, `NODE_CLOSING`) always throw. Errors never carry the token, its claims or any original error text.
+| Field                | Check                                  |
+| -------------------- | -------------------------------------- |
+| **Issuer**           | `iss` is in the comma-separated list   |
+| **Audience**         | `aud` has one of the listed values     |
+| **Subject**          | `sub` is exactly this text             |
+| **Token type (typ)** | `typ` agrees (default `JWT`)           |
+| **Required claims**  | The claims are present (default `exp`) |
 
-> [!WARNING]
-> A verified token proves who issued it and that it has not been altered. Whether the caller may do what it asks is a separate decision for your flow.
+A blank field turns off its check. A message cannot change these values. The node always checks `exp` and `nbf` if present.
 
-Subject matching preserves whitespace. Maximum age is a positive whole number of seconds; blank disables it. Output paths must also be separate when message properties share the same object.
+### Tolerance
+
+**Tolerance** permits a clock difference of up to 300 seconds. Example: with 5, a token that expired 3 seconds ago passes. [Guide](https://github.com/panva/jose/blob/v6.3.1/docs/types/interfaces/JWTClaimVerificationOptions.md#clocktolerance)
+
+### Max age
+
+**Max age** limits the seconds since `iat`, which must then be present and not in the future. Example: 300 rejects a token issued 6 minutes ago. **Tolerance** applies here too. [Guide](https://github.com/panva/jose/blob/v6.3.1/docs/types/interfaces/JWTClaimVerificationOptions.md#maxtokenage)
+
+### Header to
+
+**Header to** stores the token header in a second property, apart from **Claims to**.
+
+### Security
+
+Your flow must still decide what the caller can do. Errors contain no token or claims, but the message keeps its input.
 
 ### References
 
-- [RFC 7519 JSON Web Token](https://www.rfc-editor.org/rfc/rfc7519) - claims validation
-- [RFC 8725 JWT Best Current Practices](https://www.rfc-editor.org/rfc/rfc8725) - verification policy
+- [RFC 7519](https://www.rfc-editor.org/rfc/rfc7519): claim checks
+- [RFC 8725](https://www.rfc-editor.org/rfc/rfc8725): verification policy
 </script>
