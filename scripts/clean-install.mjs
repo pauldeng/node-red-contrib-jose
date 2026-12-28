@@ -1,10 +1,11 @@
-// Pack the package, install the tarball into a fresh Node-RED 5 inside node:24-alpine, and round-trip example 01.
+// Pack the package, install the tarball into a fresh Node-RED 5 inside node:24-alpine, and run example 01 as shipped.
 // This is the "clean install" release evidence: no workspace node_modules, no nodesDir, the real npm install path.
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, copyFileSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import samples from "../test/fixtures/jose-samples.js";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
@@ -14,7 +15,7 @@ const containerName = `jose-clean-install-${process.pid}-${Date.now()}`;
 const expectedTypes = Object.keys(pkg["node-red"].nodes).sort().join();
 
 const check = `"use strict";
-const crypto = require("node:crypto");
+const { isDeepStrictEqual } = require("node:util");
 const { startNodeRed } = require("./node-red.js");
 (async () => {
   // The package is loaded from node_modules like any installed node; nodesDir is emptied on purpose.
@@ -26,11 +27,15 @@ const { startNodeRed } = require("./node-red.js");
     if (!mine.length || mine.some((s) => !s.enabled || s.err)) throw new Error("node set not loaded: " + JSON.stringify(mine));
     if (types.join() !== ${JSON.stringify(expectedTypes)}) throw new Error("types differ: " + types.join());
     const flow = require(${JSON.stringify(pkg.name + "/examples/01-sign-and-verify-hs256.json")});
-    for (const n of flow) if (n.type === "jose-key") n.credentials = { secret: crypto.randomBytes(32).toString("base64") };
     await nr.deploy(flow);
-    const [d] = await Promise.all([nr.waitForDebug((m) => m.id === "jose_ex1_claims"), nr.inject("jose_ex1_inject")]);
-    if (d.msg.sub !== "alice") throw new Error("example 01 did not round-trip: " + JSON.stringify(d.msg));
-    console.log("CLEAN INSTALL OK: " + ${JSON.stringify(`${pkg.name}@${pkg.version}`)} + " loaded " + types.join(", ") + " and example 01 round-tripped");
+    const [token, claims] = await Promise.all([
+      nr.waitForDebug((m) => m.id === "jose_ex1_pub_token"),
+      nr.waitForDebug((m) => m.id === "jose_ex1_pub_claims"),
+      nr.inject("jose_ex1_pub_inject"),
+    ]);
+    if (token.msg !== ${JSON.stringify(samples.hs256.token)}) throw new Error("example 01 token differs: " + token.msg);
+    if (!isDeepStrictEqual(claims.msg, ${JSON.stringify(samples.hs256.claims)})) throw new Error("example 01 claims differ: " + JSON.stringify(claims.msg));
+    console.log("CLEAN INSTALL OK: " + ${JSON.stringify(`${pkg.name}@${pkg.version}`)} + " loaded " + types.join(", ") + " and example 01 signed and verified the published token");
   } catch (err) {
     console.error("CLEAN INSTALL FAILED:", err.message);
     process.exitCode = 1;
