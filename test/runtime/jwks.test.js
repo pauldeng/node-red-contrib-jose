@@ -8,7 +8,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const http = require("node:http");
 const https = require("node:https");
-const { once } = require("node:events");
+const { EventEmitter, once } = require("node:events");
 const { spawnSync } = require("node:child_process");
 const jose = require("jose");
 const { startNodeRed } = require("../helpers/node-red");
@@ -40,6 +40,9 @@ test.before(async () => {
     res.statusCode = 503;
     res.end("down");
   });
+  await serve("html", (req, res) => res.end("<html></html>"));
+  await serve("redirect", (req, res) => res.writeHead(302, { location: urls.ok }).end());
+  await serve("notAList", (req, res) => res.end('{"keys":"nope"}'));
   await serve("stall", () => {});
   await serve("bodyStall", (req, res) => {
     res.writeHead(200, { "content-type": "application/json" });
@@ -203,18 +206,35 @@ test("an unknown kid is a token rejection on the chosen route", async () => {
   assert.equal(msg.error.code, "ERR_JWKS_NO_MATCHING_KEY");
 });
 
-test("503, closed port and a stalled endpoint are operational faults that always throw", async () => {
-  for (const [name, code] of [
+test("503, HTML, redirect, bad set, closed port and stalls are operational faults that always throw", async () => {
+  const faults = [
     ["s503", "JWKS_FETCH"],
+    ["html", "JWKS_FETCH"],
+    ["redirect", "JWKS_FETCH"],
     ["closed", "JWKS_FETCH"],
+    ["notAList", "ERR_JWKS_INVALID", "ES256, RS256"], // two algorithms also run the alg filter
     ["stall", "ERR_JWKS_TIMEOUT"],
     ["bodyStall", "ERR_JWKS_TIMEOUT"],
-  ]) {
-    const id = ids();
-    const msg = await run(id, flow(id, await mint("e1"), { url: urls[name], allowInsecureLoopback: true }), id.caught);
-    assert.equal(msg.error.code, code, name);
-    assert.equal(msg.error.cause, undefined);
-    assert.doesNotMatch(msg.error.message, /127\.0\.0\.1/, "no URL in the error");
+  ];
+  // One inject, so the 1 s timeouts overlap.
+  const id = ids();
+  const [, , inject, , , , catcher, caught] = flow(id, await mint("e1"), {});
+  inject.wires = [faults.map(([name]) => `verify_${name}`)];
+  const nodes = [{ id: id.tab, type: "tab", label: id.tab }, inject, catcher, caught];
+  for (const [name, , algorithms = "ES256"] of faults) {
+    const [, key, , verify] = flow(id, "", { url: urls[name], allowInsecureLoopback: true, algorithms });
+    nodes.push({ ...key, id: `key_${name}` }, { ...verify, id: `verify_${name}`, key: `key_${name}`, wires: [[], []] });
+  }
+  await nr.deploy(nodes);
+  const results = faults.map(([name]) =>
+    nr.waitForDebug((m) => m.id === id.caught && m.msg.error.source.id === `verify_${name}`),
+  );
+  const [messages] = await Promise.all([Promise.all(results), nr.inject(id.inject)]);
+  for (const [i, [name, code]] of faults.entries()) {
+    const { error } = messages[i].msg;
+    assert.equal(error.code, code, name);
+    assert.equal(error.cause, undefined);
+    assert.doesNotMatch(error.message, /127\.0\.0\.1/, "no URL in the error");
   }
 });
 
@@ -268,15 +288,16 @@ for (const late of ["success", "failure"])
     `partial consumer redeploy during shared JWKS ${late} settles close and preserves its sibling`,
     { timeout: 10000 },
     async () => {
-      const requested = Promise.withResolvers();
-      const release = Promise.withResolvers();
+      const gate = new EventEmitter();
+      const requested = once(gate, "requested", { signal: AbortSignal.timeout(8000) });
+      const released = once(gate, "release"); // every request waits for the same release
       let requests = 0;
       let fail = late === "failure";
       const pub = await jwk.public("p256", { kid: "e1", alg: "ES256" });
       await serve("pending", async (req, res) => {
         requests++;
-        requested.resolve();
-        await release.promise;
+        gate.emit("requested");
+        await released;
         res.statusCode = fail ? 503 : 200;
         res.end(JSON.stringify({ keys: [pub] }));
       });
@@ -293,12 +314,12 @@ for (const late of ["success", "failure"])
       );
       try {
         await nr.inject(id.inject);
-        await requested.promise;
+        await requested;
         original.name = "restarted while waiting";
         await nr.deploy(nodes, "nodes");
         const closed = await caught;
         assert.equal(closed.msg.error.code, "NODE_CLOSING");
-        release.resolve();
+        gate.emit("release");
         const result = (await sibling).msg;
         if (fail) assert.equal(result.error.code, "JWKS_FETCH");
         else assert.equal(result.payload.sub, "remote");
@@ -312,7 +333,7 @@ for (const late of ["success", "failure"])
           "shared resolver retains cache or recovers after a failed fetch",
         );
       } finally {
-        release.resolve();
+        gate.emit("release");
       }
     },
   );

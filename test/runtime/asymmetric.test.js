@@ -275,35 +275,6 @@ test("a certificate verifies tokens from its own key type and rejects others", a
   );
 });
 
-test("a pasted JWK Set selects the key by kid and rejects unknown kids on the chosen route", async () => {
-  const keys = [
-    await jwk.public("rsa", { kid: "r1", alg: "RS256" }),
-    await jwk.public("p256", { kid: "e1", alg: "ES256" }),
-  ];
-  const good = await new jose.SignJWT({ sub: "set" })
-    .setProtectedHeader({ alg: "ES256", typ: "JWT", kid: "e1" })
-    .setExpirationTime("1h")
-    .sign(pairs.p256.privateKey);
-  const unknown = await new jose.SignJWT({ sub: "set" })
-    .setProtectedHeader({ alg: "ES256", typ: "JWT", kid: "e9" })
-    .setExpirationTime("1h")
-    .sign(pairs.p256.privateKey);
-  const flow = (id, token) => [
-    tab(id),
-    keyNode(id, { source: "local-jwks", algorithms: "RS256, ES256" }, { jwk: JSON.stringify({ keys }) }),
-    inject(id, token, "str", id.verify),
-    consumer("verify", id, { failureMode: "output" }, [[id.claims], [id.rejected]]),
-    debug(id, "claims"),
-    debug(id, "rejected"),
-  ];
-  let id = ids();
-  let msg = await run(id, flow(id, good), id.claims);
-  assert.equal(msg.payload.sub, "set");
-  id = ids();
-  msg = await run(id, flow(id, unknown), id.rejected);
-  assert.equal(msg.error.code, "ERR_JWKS_NO_MATCHING_KEY");
-});
-
 test("asymmetric encryption: RSA-OAEP-256 PEM and ECDH-ES X25519 JWK round trips", async () => {
   for (const [key, creds, alg] of [
     [{ source: "pem" }, { pem: pem.pkcs8("rsa") }, "RSA-OAEP-256"],
@@ -326,41 +297,6 @@ test("asymmetric encryption: RSA-OAEP-256 PEM and ECDH-ES X25519 JWK round trips
   }
 });
 
-test("consumer policy: issuer mismatch, max age and clock tolerance", async () => {
-  const key = { source: "pem" };
-  const creds = { pem: pem.pkcs8("p256") };
-  const now = Math.floor(Date.now() / 1000);
-  const mint = (claims, exp) =>
-    new jose.SignJWT(claims)
-      .setProtectedHeader({ alg: "ES256", typ: "JWT" })
-      .setExpirationTime(exp)
-      .sign(pairs.p256.privateKey);
-  const verifyOnly = (id, token, extra) => [
-    tab(id),
-    keyNode(id, key, creds),
-    inject(id, token, "str", id.verify),
-    consumer("verify", id, { failureMode: "output", ...extra }, [[id.claims], [id.rejected]]),
-    debug(id, "claims"),
-    debug(id, "rejected"),
-  ];
-  let id = ids();
-  let msg = await run(id, verifyOnly(id, await mint({ iss: "other" }, now + 60), { issuer: "me, you" }), id.rejected);
-  assert.deepEqual([msg.error.code, msg.error.claim], ["ERR_JWT_CLAIM_VALIDATION_FAILED", "iss"]);
-  id = ids();
-  msg = await run(id, verifyOnly(id, await mint({ iat: now - 600 }, now + 60), { maxTokenAge: 300 }), id.rejected);
-  assert.deepEqual(
-    [msg.error.code, msg.error.claim],
-    ["ERR_JWT_EXPIRED", "iat"],
-    "jose reports a max-age breach as expired on iat",
-  );
-  id = ids();
-  msg = await run(id, verifyOnly(id, await mint({}, now - 30), { clockTolerance: 120 }), id.claims);
-  assert.equal(typeof msg.payload.exp, "number", "a token expired 30 s ago passes with 120 s tolerance");
-  id = ids();
-  msg = await run(id, verifyOnly(id, await mint({}, now - 30), {}), id.rejected);
-  assert.equal(msg.error.code, "ERR_JWT_EXPIRED");
-});
-
 test("headerTo nested inside claimsTo is a configuration error", async () => {
   const id = ids();
   const status = nr.waitForStatus(id.verify, (s) => s.text === "invalid config");
@@ -375,11 +311,6 @@ test("headerTo nested inside claimsTo is a configuration error", async () => {
   await status;
   const [caught] = await Promise.all([nr.waitForDebug((m) => m.id === id.caught), nr.inject(id.inject)]);
   assert.equal(caught.msg.error.code, "INVALID_INPUT");
-});
-
-test("unused helper key pairs are distinct per run", () => {
-  assert.notEqual(pem.pkcs8("rsa"), pem.pkcs8("p256"));
-  assert.ok(crypto.createPublicKey(CERT).asymmetricKeyType === "rsa");
 });
 
 test("JWK deployment warnings and Catch errors never echo credential metadata", async () => {

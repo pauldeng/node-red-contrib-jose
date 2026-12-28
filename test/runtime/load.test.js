@@ -31,7 +31,7 @@ test("jose-key registers, jose loads, and a multi-line password credential reach
   assert.doesNotMatch(nr.lines.join("\n"), /AAAA|BBBB|pem credential:|jose loaded with/);
 });
 
-test("test admin API rejects anonymous and incorrect-token clients", async (t) => {
+test("the test harness rejects anonymous and wrong-token API and comms clients", async (t) => {
   const nr = await startNodeRed({ packageDir: PKG });
   t.after(() => nr.stop());
   for (const headers of [{}, { authorization: "Bearer incorrect" }]) {
@@ -47,11 +47,7 @@ test("test admin API rejects anonymous and incorrect-token clients", async (t) =
     }
   }
   assert.ok(Array.isArray(await nr.api("GET", "/flows")), "authenticated client still works");
-});
 
-test("test comms rejects unauthenticated and wrong-token subscriptions", async (t) => {
-  const nr = await startNodeRed({ packageDir: PKG });
-  t.after(() => nr.stop());
   for (const packet of [{ subscribe: "debug" }, { auth: "incorrect" }]) {
     const ws = new WebSocket(`ws://127.0.0.1:${nr.port}/comms`);
     try {

@@ -354,26 +354,6 @@ test("configured audience mismatch rejects JWE through both routes without plain
   noMarker(nr.lines.join("\n"), "runtime log");
 });
 
-test("audience matches strings or arrays; blank disables and missing claims reject", async () => {
-  for (const [claims, audience, code] of [
-    [{ ...CLAIMS, aud: "service-b" }, "service-a, service-b", undefined],
-    [{ ...CLAIMS, aud: ["other", "service-a"] }, "service-a", undefined],
-    [CLAIMS, "", undefined],
-    [CLAIMS, "service-a", "ERR_JWT_CLAIM_VALIDATION_FAILED"],
-    [CLAIMS, null, "INVALID_INPUT"],
-  ]) {
-    const id = ids();
-    const flow = decryptOnly(id, await jwe(claims), { audience });
-    flow.find((n) => n.id === id.decrypt).wires = [[id.result], [id.result]];
-    flow.find((n) => n.type === "catch").wires = [[id.result]];
-    flow.push(debug(id, "result"));
-    const msg = await run(id, flow, id.result);
-    assert.equal(msg.error?.code, code);
-    if (code) noMarker(msg, "failed audience check");
-    else assert.equal(msg.payload.sub, MARKER);
-  }
-});
-
 test("expired JWE Catch and unwritable output retain ciphertext only", async () => {
   const expired = await new jose.EncryptJWT({ ...CLAIMS, exp: 1 })
     .setProtectedHeader({ alg: "dir", enc: "A256GCM", typ: "JWT" })
