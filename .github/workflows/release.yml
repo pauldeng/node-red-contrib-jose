@@ -8,11 +8,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: release
-    permissions: { contents: read, id-token: write }
+    permissions: { contents: write, id-token: write } # contents: create the GitHub Release
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
           registry-url: "https://registry.npmjs.org"
@@ -29,5 +29,25 @@ jobs:
       - run: npm run lint && npm run format:check && npm test && npm run check:release
       - run: npm audit --omit=dev
       - run: npm run check:install
-      - run: npm publish --dry-run --access public
-      - run: npm publish --provenance --access public
+      - name: Pack once, with the checksum and the release notes
+        id: pack
+        run: |
+          tgz=$(npm pack --silent)
+          sha256sum "$tgz" > "$tgz.sha256"
+          awk -v heading="## [${GITHUB_REF_NAME#v}]" 'index($0, "## [") == 1 { on = index($0, heading) == 1; next } on' CHANGELOG.md > release-notes.md
+          grep -q '[^[:space:]]' release-notes.md
+          echo "tgz=$tgz" >> "$GITHUB_OUTPUT"
+      # npm and the GitHub Release get this one file. The draft comes first: after npm accepts the version, only its
+      # publication remains.
+      - run: npm publish "./${{ steps.pack.outputs.tgz }}" --dry-run --access public
+      - name: Prepare the draft GitHub Release with the tarball and its checksum
+        env:
+          GH_TOKEN: "${{ github.token }}"
+          TGZ: "${{ steps.pack.outputs.tgz }}"
+        run: |
+          gh release view "$GITHUB_REF_NAME" > /dev/null || gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "$GITHUB_REF_NAME" --notes-file release-notes.md
+          gh release upload "$GITHUB_REF_NAME" "$TGZ" "$TGZ.sha256" --clobber
+      - run: npm publish "./${{ steps.pack.outputs.tgz }}" --provenance --access public
+      - name: Publish the GitHub Release
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release edit "$GITHUB_REF_NAME" --draft=false --latest

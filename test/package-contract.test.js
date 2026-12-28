@@ -106,9 +106,22 @@ test("release requires an explicit version tag, public repository and token-free
   assert.match(release, /environment: release/);
   assert.match(release, /id-token: write/);
   assert.match(release, /package-manager-cache: false/);
-  assert.match(release, /--provenance/);
   for (const gate of ["npm test", "npm run check:release", "npm audit --omit=dev", "npm run check:install"])
-    assert.ok(release.indexOf(gate) >= 0 && release.indexOf(gate) < release.indexOf("npm publish --provenance"));
+    assert.ok(release.indexOf(gate) >= 0 && release.indexOf(gate) < release.indexOf("npm publish"));
+
+  // The GitHub Release carries the bytes that npm gets, and its files are in place before npm accepts the version.
+  const steps = [
+    "tgz=$(npm pack --silent)",
+    'gh release upload "$GITHUB_REF_NAME" "$TGZ" "$TGZ.sha256"',
+    'npm publish "./${{ steps.pack.outputs.tgz }}" --provenance --access public',
+    'gh release edit "$GITHUB_REF_NAME" --draft=false',
+  ].map((step) => release.indexOf(step));
+  assert.ok(steps[0] > 0, "the package is packed once");
+  assert.deepEqual(
+    steps,
+    steps.toSorted((a, b) => a - b),
+    "pack, attach, publish to npm, publish the release",
+  );
 
   // Pre-publication guard: the exact version tag and a public repository, checked before anything publishes.
   const guard = [
