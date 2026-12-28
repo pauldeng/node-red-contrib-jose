@@ -1,5 +1,5 @@
 "use strict";
-// M1 editor smoke: the three dialogs open clean, persist edits and switch conditional rows without overflow.
+// Editor smoke: the dialogs open clean, persist edits and switch conditional rows without overflow.
 const { test, expect } = require("./fixtures");
 const E = require("./editor");
 const crypto = require("node:crypto");
@@ -334,7 +334,7 @@ test("output path validators reject exact prototype segments and allow similar n
   }
 });
 
-test("M3 validators reject malformed imports without throwing and honor inactive fields", async ({ page, nr }) => {
+test("validators reject malformed imports without throwing and honor inactive fields", async ({ page, nr }) => {
   await nr.deploy(flow);
   await E.gotoEditor(page, nr);
   const result = await page.evaluate(() => {
@@ -369,7 +369,7 @@ test("M3 validators reject malformed imports without throwing and honor inactive
   for (const row of result) expect(row.actual, `${row.id} ${row.field}`).toBe(row.expected);
 });
 
-test("M4 remote validators match runtime types for imported settings", async ({ page, nr }) => {
+test("remote validators match runtime types for imported settings", async ({ page, nr }) => {
   await nr.deploy(flow);
   await E.gotoEditor(page, nr);
   const rows = await page.evaluate(() => {

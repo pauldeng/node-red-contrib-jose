@@ -1,5 +1,5 @@
 "use strict";
-// M2: dir/A256GCM encrypt and decrypt through real flows; failures never reveal decrypted claims.
+// dir/A256GCM encrypt and decrypt through real flows; failures never reveal decrypted claims.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");

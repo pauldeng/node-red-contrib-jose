@@ -1,5 +1,5 @@
 "use strict";
-// M1 tracer bullet: HS256 sign and verify through real flows, with the failure routes the contract promises.
+// HS256 sign and verify through real flows, with their failure routes.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");

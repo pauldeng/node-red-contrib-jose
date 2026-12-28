@@ -1,5 +1,5 @@
 "use strict";
-// M3: PEM, JWK and pasted JWK Set keys with asymmetric algorithms, producer setters and consumer options in real flows.
+// PEM, JWK and pasted JWK Set keys with asymmetric algorithms, producer setters and consumer options in real flows.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");

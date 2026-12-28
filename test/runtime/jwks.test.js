@@ -1,5 +1,5 @@
 "use strict";
-// M4: remote JSON Web Key Sets in real flows: loopback http with opt-in, https with a throwaway certificate,
+// Remote JSON Web Key Sets in real flows: loopback http with opt-in, https with a throwaway certificate,
 // kid selection, and every failure shape mapped to its code and route.
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -208,7 +208,7 @@ test("503, closed port and a stalled endpoint are operational faults that always
     ["s503", "JWKS_FETCH"],
     ["closed", "JWKS_FETCH"],
     ["stall", "ERR_JWKS_TIMEOUT"],
-    ["bodyStall", "JWKS_FETCH"],
+    ["bodyStall", "ERR_JWKS_TIMEOUT"],
   ]) {
     const id = ids();
     const msg = await run(id, flow(id, await mint("e1"), { url: urls[name], allowInsecureLoopback: true }), id.caught);
