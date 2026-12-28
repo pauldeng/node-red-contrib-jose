@@ -18,7 +18,7 @@
 
 1. Node-RED gives the stored credential to `jose-key` at deploy.
 2. `loadMaterial` in `lib/keys.js` parses it once and binds the algorithms. It does not throw: it returns a state object.
-3. A secret becomes bytes and a PEM key becomes a `KeyObject`. A JWK stays an object, so jose enforces its metadata. A key set becomes a jose resolver.
+3. A secret becomes a `CryptoKey`, so jose does not import it again for each message. A 64-byte encryption secret stays bytes, because jose accepts only bytes for `A256CBC-HS512`. A PEM key becomes a `KeyObject`. A JWK stays an object, so jose enforces its metadata. A key set becomes a jose resolver.
 4. For each message, the operation node calls `keyFor(purpose)`. It checks the family and selects the private or public part.
 5. jose uses the key with the bound algorithm list.
 

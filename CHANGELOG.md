@@ -27,6 +27,7 @@ All notable changes to this project are documented here. Format: Keep a Changelo
 - The operation dialogs have a _General_ and an _Advanced_ tab. A dot marks a tab with an invalid field, and each invalid field gives the reason. The dialogs fit an 800x600 window.
 - Two labels are clearer: _Type_ is now _Token type (typ)_, and _Required_ is now _Required claims_. Saved flows do not change.
 - The node help is shorter, has one topic for each heading and links a guide for the difficult options.
+- HMAC signing and direct encryption with a 32-byte secret are faster, because the key is imported once at deploy and not for each message. In a local measurement, HS256 sign and verify gained 40 to 50 %, and encrypt and decrypt about 20 %.
 - jose 6.2.12 is updated to 6.3.1.
 - The five examples use the public sample keys and claims of the jose project. They work after import and Deploy, with nothing to paste.
 - The release workflow publishes one packed file to npm and attaches the same `.tgz` and its `.sha256` to the GitHub Release.

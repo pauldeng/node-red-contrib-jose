@@ -26,6 +26,8 @@ test("every algorithm the editor offers round-trips with a fitting key", async (
       const [config, credentials] = material(alg);
       const state = loadMaterial({ ...config, family, alg }, credentials);
       assert.equal(state.ok, true, `${alg}: ${state.error?.message}`);
+      // With raw bytes, jose imports the key again for each message.
+      if (config.source === "secret") assert.ok(state.keys.key instanceof CryptoKey, `${alg} is imported once`);
       if (family === "signing") {
         const token = await new jose.SignJWT({ a: 1 }).setProtectedHeader({ alg }).sign(keyFor(state, "sign"));
         assert.equal((await jose.jwtVerify(token, keyFor(state, "verify"), { algorithms: [alg] })).payload.a, 1, alg);
